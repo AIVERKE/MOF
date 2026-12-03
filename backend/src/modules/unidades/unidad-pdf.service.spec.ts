@@ -345,6 +345,34 @@ describe('UnidadPdfService', () => {
     expect(pageCount(pdf)).toBeGreaterThanOrEqual(3);
   });
 
+  it('Vicerrectorado: "Facultades" en la I y en el organigrama, "Vicedecanatos" en la J', async () => {
+    const textSpy = jest.spyOn(PDFDocument.prototype, 'text');
+    try {
+      const pdf = await service.buildUnidadPdf({
+        id: 44,
+        codigo: '1.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0',
+        nombre: 'VICERRECTORADO',
+        nivel: 'Ejecutivo',
+        tipo: 'Sustantivo (Académico)',
+        parent: { id: 33, nombre: 'RECTORADO' },
+        hijasLineales: [
+          { nombre: 'SECRETARÍA ACADÉMICA' },
+          { nombre: 'DIVISIÓN BIBLIOTECA CENTRAL' },
+          { nombre: 'Facultades' },
+        ],
+        hijasFuncionales: [{ nombre: 'Vicedecanatos' }],
+      });
+      expect(pdf.toString('latin1').startsWith('%PDF-')).toBe(true);
+      const textos = textSpy.mock.calls.map((c) => String(c[0]));
+      expect(textos).toContain('Facultades');
+      expect(textos).toContain('Vicedecanatos');
+      expect(textos.some((t) => t.includes('FACULTADES'))).toBe(true);
+      expect(textos.some((t) => /^decanato\b/i.test(t.trim()))).toBe(false);
+    } finally {
+      textSpy.mockRestore();
+    }
+  });
+
   it('keeps the linear parent out of the functional dependencies', () => {
     const deps = service['dependenciasSinPadre']({
       ...dipgisLike,

@@ -18,6 +18,10 @@ import { TipoUnidad } from '../catalogos/entities/tipo-unidad.entity';
 import { esClaseCarrera } from '../catalogos/clase-carrera';
 import { esClaseDecanato } from '../catalogos/clase-decanato';
 import {
+  agruparDependientesMof,
+  esClaseMof,
+} from './dependientes-agrupados-mof';
+import {
   ADMINISTRACION_CENTRAL,
   facultadDesdeNombre,
 } from './unidad-pdf-texto';
@@ -2247,13 +2251,23 @@ export class UnidadesService {
     });
     if (!u) notFound(id);
     const base = await this.mapDetail(u);
+    const lineales = agruparDependientesMof(base.hijasLineales);
+    const funcionales = await this.hijasFuncionalesMof(
+      id,
+      base.hijasFuncionales,
+    );
+    const vicedecanatos = await this.vicedecanatosDe(
+      lineales.agrupadas.DECANATOS ?? [],
+    );
+    const yaFuncionales = new Set(funcionales.map((f) => f.id));
     const detail = {
       ...base,
       facultad: await this.facultadDeUnidad(u),
-      hijasFuncionales: await this.hijasFuncionalesMof(
-        id,
-        base.hijasFuncionales,
-      ),
+      hijasLineales: lineales.items,
+      hijasFuncionales: agruparDependientesMof([
+        ...funcionales,
+        ...vicedecanatos.filter((v) => !yaFuncionales.has(v.id)),
+      ]).items,
     };
     if (!detail.relacionesInternas.length) return detail;
 
@@ -2302,6 +2316,30 @@ export class UnidadesService {
     );
     const lineales = new Set(rows.map((r) => Number(r.id)));
     return hijas.filter((h) => !lineales.has(h.id));
+  }
+
+  /**
+   * J. del MOF cuando la I agrupa los Decanatos como "Facultades" (el
+   * Vicerrectorado): los Vicedecanatos de esas Facultades dependen
+   * funcionalmente de la unidad aunque nadie los registre así, y el formato
+   * oficial los muestra como "Vicedecanatos". Solo afecta al PDF.
+   */
+  private async vicedecanatosDe(decanatoIds: number[]) {
+    if (!decanatoIds.length) return [];
+    const hijas = await this.unidadRepo.find({
+      where: { parentId: In(decanatoIds.map(String)) },
+      relations: ['tipoUnidad'],
+      order: { codigo: 'ASC' },
+    });
+    return hijas
+      .filter((h) => esClaseMof(h.tipoUnidad?.descripcion, 'VICEDECANATOS'))
+      .map((h) => ({
+        id: Number(h.id),
+        codigo: h.codigo,
+        nombre: h.nombre,
+        sigla: h.sigla,
+        clase: h.tipoUnidad?.descripcion ?? null,
+      }));
   }
 
   /**
