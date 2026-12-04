@@ -98,7 +98,7 @@ watch(
 
 function onThemeToggle(enabled) {
   accessibilityStore.setThemeMode(enabled ? "dark" : "light");
-  theme.global.name.value = accessibilityStore.themeMode;
+  theme.change(accessibilityStore.themeMode);
 }
 
 function parseStaffCodigos(raw) {
@@ -208,7 +208,7 @@ function savePaletaNodos() {
 }
 
 onMounted(async () => {
-  theme.global.name.value = accessibilityStore.themeMode;
+  theme.change(accessibilityStore.themeMode);
   await configStore.fetchConfig();
   syncFormsFromStore();
 });

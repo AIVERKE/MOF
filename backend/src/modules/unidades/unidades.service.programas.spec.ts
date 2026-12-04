@@ -9,7 +9,6 @@ import {
   UnidadesService,
   SIN_TIPO_PROGRAMA,
   agruparProgramasPorTipo,
-  aplicanProgramas,
 } from './unidades.service';
 import { BusinessException } from '../../common/exceptions/business.exception';
 import { ErrorCodes } from '../../common/errors';
@@ -235,6 +234,27 @@ function createFakeDb(
     ),
     create: jest.fn((data: object) => ({ ...data })),
     manager: { transaction },
+    /** Solo la CTE de descendientes lineales (`descendientesLineales`). */
+    query: jest.fn((_sql: string, [raiz]: string[]) => {
+      const vivas = [...unidades.values()].filter((u) => !u.deletedAt);
+      const fuera: FilaUnidad[] = [];
+      let frontera = [raiz];
+      while (frontera.length) {
+        const hijas = vivas.filter(
+          (u) => u.parentId != null && frontera.includes(u.parentId),
+        );
+        fuera.push(...hijas);
+        frontera = hijas.map((u) => u.id);
+      }
+      return Promise.resolve(
+        fuera.map(({ id, codigo, sigla, nombre }) => ({
+          id,
+          codigo,
+          sigla,
+          nombre,
+        })),
+      );
+    }),
   };
 
   const programaRepo = {
@@ -293,10 +313,11 @@ function createFakeDb(
   };
 
   const programaUnidadRepo = {
-    find: jest.fn((opts: { where?: { unidadId: string } }) =>
+    find: jest.fn((opts: { where?: { unidadId: unknown } }) =>
       Promise.resolve(
         vinculos.filter(
-          (v) => !opts.where || v.unidadId === opts.where.unidadId,
+          (v) =>
+            !opts.where || valores(opts.where.unidadId).includes(v.unidadId),
         ),
       ),
     ),
@@ -385,25 +406,6 @@ async function expectBusiness(p: Promise<unknown>, code: string) {
   expect((err as BusinessException).errorCode).toBe(code);
 }
 
-describe('aplicanProgramas', () => {
-  it('habilita Decanatos y todas sus dependencias, no el nivel central', async () => {
-    const db = createFakeDb();
-    const rows = await db.unidadRepo.find();
-    const aplican = aplicanProgramas(rows as unknown as Unidad[]);
-    expect(Object.fromEntries(aplican)).toEqual({
-      '1': false,
-      '2': false,
-      '10': true,
-      '11': true,
-      '12': true,
-      '13': true,
-      '20': true,
-      '21': true,
-      '22': true,
-    });
-  });
-});
-
 describe('agruparProgramasPorTipo', () => {
   it('agrupa sin distinguir mayúsculas, acentos ni espacios y conserva la primera grafía', () => {
     const grupos = agruparProgramasPorTipo([
@@ -466,7 +468,7 @@ describe('UnidadesService - programas', () => {
     }
 
     const detalle = await service.findById(10);
-    expect(detalle).toMatchObject({ aplicaProgramas: true, programasCount: 4 });
+    expect(detalle).toMatchObject({ programasCount: 4 });
     expect(
       detalle.programasPorTipo.map(({ tipo, cantidad }) => [tipo, cantidad]),
     ).toEqual([
@@ -508,35 +510,76 @@ describe('UnidadesService - programas', () => {
     expect(db.vinculos()).toEqual([]);
   });
 
-  it('habilita vicedecanatos, carreras e institutos que dependen de un Decanato', async () => {
+  it('cualquier unidad registra programas: nivel central, Decanatos y sus dependencias', async () => {
     const db = createFakeDb();
     const service = buildService(db);
-    for (const id of [11, 12, 13]) {
+    for (const id of [1, 2, 10, 11, 12, 13]) {
       await service.addPrograma(id, programa(INVESTIGACION));
       expect(await service.listProgramas(id)).toHaveLength(1);
     }
   });
 
-  it('rechaza programas en el nivel central y no los muestra', async () => {
+  it('el nivel central guarda programas desde el formulario y los muestra', async () => {
     const db = createFakeDb();
     const service = buildService(db);
-    await expectBusiness(
-      service.addPrograma(1, programa(ACADEMICO)),
-      ErrorCodes.PROGRAMAS_NO_APLICA,
-    );
-    await expectBusiness(
-      service.update(2, dto({ programas: [programa(ACADEMICO)] })),
-      ErrorCodes.PROGRAMAS_NO_APLICA,
-    );
-    await expect(service.update(2, dto({ programas: [] }))).resolves.toBe(2);
-    expect(await service.listProgramas(1)).toEqual([]);
+    await service.update(2, dto({ programas: [programa(ACADEMICO)] }));
+    expect(await service.findById(2)).toMatchObject({
+      programasCount: 1,
+      programas: [{ tipoId: ACADEMICO, nombre: `Programa ${ACADEMICO}` }],
+    });
+    await service.update(2, dto({ programas: [] }));
+    expect(await service.listProgramas(2)).toEqual([]);
     expect(await service.findById(1)).toMatchObject({
-      aplicaProgramas: false,
       programasCount: 0,
       programas: [],
       programasPorTipo: [],
     });
-    expect(db.programas()).toEqual([]);
+  });
+
+  it('el detalle trae los programas de sus unidades dependientes, agrupados por unidad', async () => {
+    const db = createFakeDb();
+    const service = buildService(db);
+    const propio = await service.addPrograma(
+      10,
+      programa(ACADEMICO, 'propio', { unidadIds: [12] }),
+    );
+    await service.addPrograma(12, programa(INVESTIGACION, 'carrera'));
+    const conjunto = await service.addPrograma(
+      13,
+      programa(INTERACCION, 'conjunto', { unidadIds: [11] }),
+    );
+    await service.addPrograma(21, programa(ACADEMICO, 'otra facultad'));
+
+    const decanato = await service.findById(10);
+    expect(decanato.programasCount).toBe(1);
+    // El propio (conjunto con 12) no se repite; el conjunto 11+13 cuenta una vez.
+    expect(decanato.programasDependientesCount).toBe(2);
+    expect(
+      decanato.programasDependientes.map((g) => [
+        g.unidad.id,
+        g.programas.map((p) => p.detalle),
+      ]),
+    ).toEqual([
+      [11, ['conjunto']],
+      [12, ['carrera']],
+      [13, ['conjunto']],
+    ]);
+    expect(decanato.programasDependientes[0]).toMatchObject({
+      unidad: { id: 11, codigo: 'C11', sigla: 'S11' },
+      programasCount: 1,
+      programasPorTipo: [{ tipo: TIPOS[2].descripcion, cantidad: 1 }],
+    });
+    expect(decanato.programasDependientes[0].programas[0].id).toBe(conjunto.id);
+
+    // El Rectorado ve todo lo de abajo; una hoja no tiene dependientes.
+    const rectorado = await service.findById(1);
+    expect(rectorado.programasDependientesCount).toBe(4);
+    const instituto = await service.findById(13);
+    expect(instituto).toMatchObject({
+      programasDependientesCount: 0,
+      programasDependientes: [],
+    });
+    expect(propio.unidades.map((u) => u.id)).toEqual([12, 10]);
   });
 
   it('un programa conjunto suma en el contador de cada unidad participante', async () => {
@@ -556,8 +599,6 @@ describe('UnidadesService - programas', () => {
     expect([contador(21), contador(22), contador(20), contador(1)]).toEqual([
       1, 1, 0, 0,
     ]);
-    expect(lista.find((u) => u.id === 1)?.aplicaProgramas).toBe(false);
-    expect(lista.find((u) => u.id === 20)?.aplicaProgramas).toBe(true);
 
     const quimica = await service.findById(22);
     expect(quimica.programas[0].unidades.map((u) => u.id)).toEqual([21, 22]);
@@ -580,7 +621,7 @@ describe('UnidadesService - programas', () => {
     expect(db.vinculos()).toEqual([]);
   });
 
-  it('acepta como conjunta cualquier unidad; si no aplica, la ve en solo lectura', async () => {
+  it('acepta como conjunta cualquier unidad, que también puede editarlo y quitarlo', async () => {
     const db = createFakeDb();
     const service = buildService(db);
     const { id } = await service.addPrograma(
@@ -590,10 +631,7 @@ describe('UnidadesService - programas', () => {
     expect(db.vinculos().map((v) => v.unidadId)).toEqual(['21', '2', '1']);
 
     const secretaria = await service.findById(2);
-    expect(secretaria).toMatchObject({
-      aplicaProgramas: false,
-      programasCount: 1,
-    });
+    expect(secretaria).toMatchObject({ programasCount: 1 });
     expect(secretaria.programas.map((p) => p.id)).toEqual([id]);
     expect(secretaria.programasPorTipo).toHaveLength(1);
     expect(await service.listProgramas(2)).toHaveLength(1);
@@ -601,22 +639,22 @@ describe('UnidadesService - programas', () => {
     const lista = await service.lista();
     expect(lista.find((u) => u.id === 2)?.programasCount).toBe(1);
 
-    // Solo lectura: no puede crear, editar ni quitar programas.
-    await expectBusiness(
-      service.addPrograma(2, programa(ACADEMICO)),
-      ErrorCodes.PROGRAMAS_NO_APLICA,
-    );
-    await expectBusiness(
+    await expect(
       service.updatePrograma(2, id, programa(INTERACCION)),
-      ErrorCodes.PROGRAMAS_NO_APLICA,
-    );
+    ).resolves.toMatchObject({ tipoId: INTERACCION });
+    await service.removePrograma(2, id);
+    expect(await service.listProgramas(2)).toEqual([]);
+    expect(await service.listProgramas(21)).toHaveLength(1);
+  });
+
+  it('una unidad inexistente responde 404', async () => {
+    const db = createFakeDb();
+    const service = buildService(db);
+    await expectBusiness(service.listProgramas(999), ErrorCodes.NOT_FOUND);
     await expectBusiness(
-      service.removePrograma(2, id),
-      ErrorCodes.PROGRAMAS_NO_APLICA,
+      service.addPrograma(999, programa(ACADEMICO)),
+      ErrorCodes.NOT_FOUND,
     );
-    // Guardar su formulario (sin el bloque de programas) no la desvincula.
-    await service.update(2, dto({ nombre: 'Secretaría', programas: [] }));
-    expect(await service.listProgramas(2)).toHaveLength(1);
   });
 
   it('guarda nombre y resolución recortados; la resolución es opcional', async () => {
@@ -812,38 +850,23 @@ describe('UnidadesService - programas', () => {
       );
     });
 
-    it('valida con el padre final: una unidad movida bajo un Decanato puede guardar programas', async () => {
-      const db = createFakeDb();
-      const service = buildService(db);
-      await service.update(
-        2,
-        dto({ parentId: 10, programas: [programa(ACADEMICO)] }),
-      );
-      expect(await service.listProgramas(2)).toHaveLength(1);
-    });
-
-    it('si la unidad deja de depender de un Decanato, sus programas quedan en solo lectura', async () => {
+    it('si la unidad cambia de padre, sus programas siguen editables', async () => {
       const db = createFakeDb();
       const service = buildService(db);
       const { id } = await service.addPrograma(12, programa(ACADEMICO));
       await service.update(12, dto({ parentId: 1 }));
 
       const detalle = await service.findById(12);
-      expect(detalle).toMatchObject({
-        aplicaProgramas: false,
-        programasCount: 1,
-      });
       expect(detalle.programas.map((p) => p.id)).toEqual([id]);
       const lista = await service.lista();
       expect(lista.find((u) => u.id === 12)?.programasCount).toBe(1);
-      await expectBusiness(
+      await expect(
         service.updatePrograma(12, id, programa(INTERACCION)),
-        ErrorCodes.PROGRAMAS_NO_APLICA,
-      );
+      ).resolves.toMatchObject({ tipoId: INTERACCION });
     });
   });
 
-  it('en el alta valida con la clase y el padre enviados', async () => {
+  it('en el alta acepta programas en cualquier clase', async () => {
     const db = createFakeDb();
     const service = buildService(db);
     const base = {
@@ -863,18 +886,20 @@ describe('UnidadesService - programas', () => {
     );
     expect(await service.listProgramas(50)).toHaveLength(1);
 
-    await expectBusiness(
-      service.create(
-        dto({
-          ...base,
-          codigo: 'OTRA',
-          tipoUnidad: 22,
-          parentId: 1,
-          programas: [programa(ACADEMICO)],
-        }),
-      ),
-      ErrorCodes.PROGRAMAS_NO_APLICA,
+    // Una Secretaría del nivel central. La fake DB vuelve a usar el id 50.
+    db.unidades.delete('50');
+    await service.create(
+      dto({
+        ...base,
+        codigo: 'OTRA',
+        tipoUnidad: 22,
+        parentId: 1,
+        programas: [programa(ACADEMICO)],
+      }),
     );
+    expect((await service.listProgramas(50)).map((p) => p.tipoId)).toEqual([
+      ACADEMICO,
+    ]);
   });
 
   it('tiposPrograma devuelve el catálogo activo en orden de alta con sus conteos', async () => {

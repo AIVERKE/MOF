@@ -12,7 +12,7 @@ import { ProgramaUnidad } from './programa-unidad.entity';
 import { TipoPrograma } from './tipo-programa.entity';
 
 /**
- * Programa de unidades de Decanato hacia abajo. Su tipo sale del catálogo
+ * Programa de una unidad (cualquiera). Su tipo sale del catálogo
  * `tipo_programa`. Un programa conjunto se vincula a varias unidades vía
  * `programa_unidad` y cuenta en cada una.
  */

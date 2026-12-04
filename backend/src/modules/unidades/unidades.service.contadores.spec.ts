@@ -12,6 +12,8 @@ function createFakeDb(
 ) {
   const rows = new Map(Object.entries(seed).map(([id, r]) => [id, { ...r }]));
   const query = jest.fn((sql: string, params: [number]) => {
+    // El detalle también consulta los descendientes lineales: aquí no hay.
+    if (!sql.includes('UPDATE')) return Promise.resolve([]);
     const columna = /SET "(\w+)"/.exec(sql)?.[1] as keyof Contadores;
     const row = rows.get(String(params[0]));
     if (!row || row.deleted) return Promise.resolve([]);
@@ -143,6 +145,9 @@ describe('UnidadesService contadores de uso', () => {
     const db = createFakeDb(seed());
     const detalle = await buildService(db).findById(10);
     expect(detalle).toMatchObject({ vistasCount: 5, descargasCount: 2 });
-    expect(db.unidadRepo.query).not.toHaveBeenCalled();
+    expect(db.unidadRepo.query).not.toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE'),
+      expect.anything(),
+    );
   });
 });

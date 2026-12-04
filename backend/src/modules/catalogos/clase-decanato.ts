@@ -1,7 +1,7 @@
 /**
  * Una clase (`tipo_unidad`) es de Decanato cuando su descripción menciona
- * "DECANATO" (ej: "DECANATOS", "VICEDECANATOS"). Sus unidades y todas las que
- * dependen linealmente de ellas llevan el bloque de Programas.
+ * "DECANATO" (ej: "DECANATOS", "VICEDECANATOS"). Se expone como `esDecanato`
+ * en `GET /mof/clases`.
  */
 export function esClaseDecanato(descripcion?: string | null): boolean {
   if (!descripcion) return false;

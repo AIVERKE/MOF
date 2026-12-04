@@ -2180,7 +2180,6 @@ const updateGraph = () => {
       node.data.childrenCount = contarHijosDirectos(node.id);
       node.data.programasCount = u.programasCount ?? u.programas_count ?? 0;
       node.data.programasPorTipo = u.programasPorTipo || u.programas_por_tipo || [];
-      node.data.aplicaProgramas = Boolean(u.aplicaProgramas || u.aplica_programas);
       node.data.isNavSelected = isNavSelected;
       node.data.isNavChild = isNavChild;
       node.data.isNavAncestor = isNavAncestor;
@@ -2318,7 +2317,6 @@ const updateGraph = () => {
         childrenCount: contarHijosDirectos(u.id),
         programasCount: u.programasCount ?? u.programas_count ?? 0,
         programasPorTipo: u.programasPorTipo || u.programas_por_tipo || [],
-        aplicaProgramas: Boolean(u.aplicaProgramas || u.aplica_programas),
         isNavSelected,
         isNavChild,
         isNavAncestor,

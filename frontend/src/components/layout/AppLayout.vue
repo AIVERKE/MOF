@@ -28,8 +28,8 @@ watch(mdAndDown, (val) => {
 });
 
 onMounted(() => {
-  if (themeStore.currentTheme && theme?.global) {
-    theme.global.name.value = themeStore.currentTheme;
+  if (themeStore.currentTheme && theme) {
+    theme.change(themeStore.currentTheme);
   }
 });
 

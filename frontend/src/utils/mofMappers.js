@@ -122,7 +122,6 @@ export function getEmptyFormData(parentId = null, customDefaults = null) {
     relacionesExternas: [],
     sia: [],
     programas: [],
-    aplicaProgramas: false,
   };
 }
 
@@ -349,7 +348,6 @@ export function mapBackendToForm(raw, options = {}) {
           cantidad: Math.max(1, parseInt(i.cantidad, 10) || 1),
         }))
       : [],
-    aplicaProgramas: Boolean(raw.aplicaProgramas || raw.aplica_programas),
     programasCount: raw.programasCount ?? raw.programas_count ?? 0,
     programas: Array.isArray(raw.programas)
       ? raw.programas.map((p) => ({
@@ -507,12 +505,7 @@ export function mapFormToBackend(formData, options = {}) {
     payload.sia = cleanSia;
   }
 
-  const isAplicaProg =
-    options?.aplicaProgramas === true ||
-    formData.aplicaProgramas === true ||
-    formData.aplica_programas === true;
-
-  if (isAplicaProg && Array.isArray(formData.programas)) {
+  if (Array.isArray(formData.programas)) {
     payload.programas = formData.programas
       .filter(
         (p) =>

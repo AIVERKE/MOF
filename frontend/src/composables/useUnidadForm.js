@@ -4,7 +4,6 @@ import {
   getSafeId, 
   getPesoReal,
   isClaseCarrera,
-  checkUnidadAplicaProgramas,
 } from "@/utils/mofHelpers";
 import {
   getEmptyFormData,
@@ -41,15 +40,6 @@ export function useUnidadForm(stores) {
   const loading = ref(false);
   const saving = ref(false);
   const isCarrera = computed(() => isClaseCarrera(formData.value?.clase, clasesStore?.clases));
-  const isAplicaProgramas = computed(() =>
-    checkUnidadAplicaProgramas({
-      clase: formData.value?.clase,
-      parentId: formData.value?.parentId,
-      unidad: selectedNode.value,
-      unidades: unidadesStore?.unidades,
-      clases: clasesStore?.clases,
-    }),
-  );
   const selectedNode = ref(null);
 
   // Estados para deltas
@@ -186,17 +176,8 @@ export function useUnidadForm(stores) {
       }
     }
 
-    const isAplicaProg = checkUnidadAplicaProgramas({
-      clase: formData.value.clase,
-      parentId: formData.value.parentId,
-      unidad: selectedNode.value,
-      unidades: unidadesStore.unidades,
-      clases: clasesStore?.clases,
-    });
-
     const dataToSend = mapFormToBackend(formData.value, {
       isCarrera: isCarrera.value,
-      aplicaProgramas: isAplicaProg,
       clasesCatalog: clasesStore?.clases,
     });
 
@@ -402,7 +383,6 @@ export function useUnidadForm(stores) {
     loading,
     saving,
     isCarrera,
-    isAplicaProgramas,
     selectedNode,
     openForm,
     saveUnidad,

@@ -19,7 +19,6 @@ export const ErrorCodes = {
   SIA_ID_DUPLICADO: 'SIA_ID_DUPLICADO',
   SIA_FILA_VACIA: 'SIA_FILA_VACIA',
   PLANIFICACION_ESTRATEGICA_INCOMPLETA: 'PLANIFICACION_ESTRATEGICA_INCOMPLETA',
-  PROGRAMAS_NO_APLICA: 'PROGRAMAS_NO_APLICA',
   PROGRAMA_UNIDAD_NO_EXISTE: 'PROGRAMA_UNIDAD_NO_EXISTE',
   PROGRAMA_NO_PERTENECE_UNIDAD: 'PROGRAMA_NO_PERTENECE_UNIDAD',
   PROGRAMA_ID_DUPLICADO: 'PROGRAMA_ID_DUPLICADO',
@@ -135,12 +134,6 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     httpStatus: HttpStatus.BAD_REQUEST,
     message:
       'Si la Planificación Estratégica aplica, el porcentaje y la descripción son obligatorios',
-  },
-  PROGRAMAS_NO_APLICA: {
-    code: ErrorCodes.PROGRAMAS_NO_APLICA,
-    httpStatus: HttpStatus.BAD_REQUEST,
-    message:
-      'Los programas solo aplican a Decanatos y a las unidades que dependen de uno',
   },
   PROGRAMA_UNIDAD_NO_EXISTE: {
     code: ErrorCodes.PROGRAMA_UNIDAD_NO_EXISTE,
