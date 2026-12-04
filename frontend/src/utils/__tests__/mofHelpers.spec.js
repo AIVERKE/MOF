@@ -19,8 +19,6 @@ import {
   DEFAULT_CLASE_COLOR,
   OKABE_ITO_PALETTE,
   INTENSE_NODE_PALETTE,
-  esClaseDecanato,
-  checkUnidadAplicaProgramas,
   agruparProgramasPorTipo,
   programasVisibles,
   getProgramaIcon,
@@ -456,46 +454,7 @@ describe("mofHelpers - getContrastingTextColor y cumplimiento WCAG AA", () => {
 });
 
 
-describe("mofHelpers - Programas de unidad (Decanatos hacia abajo)", () => {
-  const clasesCatalog = [
-    { id: 1, descripcion: "RECTORADO", esDecanato: false },
-    { id: 2, descripcion: "DECANATOS", esDecanato: true },
-    { id: 3, descripcion: "VICEDECANATOS", esDecanato: true },
-    { id: 4, descripcion: "CARRERAS", esDecanato: false },
-    { id: 5, descripcion: "INSTITUTOS", esDecanato: false },
-  ];
-
-  it("esClaseDecanato detecta Decanatos y Vicedecanatos por id, objeto o texto", () => {
-    expect(esClaseDecanato(2, clasesCatalog)).toBe(true);
-    expect(esClaseDecanato(3, clasesCatalog)).toBe(true);
-    expect(esClaseDecanato(1, clasesCatalog)).toBe(false);
-    expect(esClaseDecanato({ descripcion: "Decanato de Ciencias" })).toBe(true);
-    expect(esClaseDecanato("VICEDECANATO")).toBe(true);
-    expect(esClaseDecanato("DIRECCIÓN ADMINISTRATIVA")).toBe(false);
-  });
-
-  it("checkUnidadAplicaProgramas valida jerarquía de decanato hacia abajo", () => {
-    const unidades = [
-      { id: 10, nombre: "RECTORADO", clase: 1, parentId: null, aplicaProgramas: false },
-      { id: 20, nombre: "FACULTAD DE CIENCIAS - DECANATO", clase: 2, parentId: 10, aplicaProgramas: true },
-      { id: 30, nombre: "CARRERA DE INFORMÁTICA", clase: 4, parentId: 20, aplicaProgramas: true },
-      { id: 40, nombre: "INSTITUTO DE INVESTIGACIONES", clase: 5, parentId: 30, aplicaProgramas: true },
-      { id: 50, nombre: "SECRETARÍA GENERAL", clase: 1, parentId: 10, aplicaProgramas: false },
-    ];
-
-    // Decanato aplica
-    expect(checkUnidadAplicaProgramas({ clase: 2, parentId: 10, unidades, clases: clasesCatalog })).toBe(true);
-
-    // Carrera hija de Decanato aplica
-    expect(checkUnidadAplicaProgramas({ clase: 4, parentId: 20, unidades, clases: clasesCatalog })).toBe(true);
-
-    // Instituto hijo de Carrera (que desciende de Decanato) aplica
-    expect(checkUnidadAplicaProgramas({ clase: 5, parentId: 30, unidades, clases: clasesCatalog })).toBe(true);
-
-    // Rectorado o Secretaría Central NO aplican
-    expect(checkUnidadAplicaProgramas({ clase: 1, parentId: 10, unidades, clases: clasesCatalog })).toBe(false);
-  });
-
+describe("mofHelpers - Programas de unidad", () => {
   it("agruparProgramasPorTipo agrupa dinámicamente preservando grafía y contando", () => {
     const programas = [
       { id: 1, tipo: "Investigación", detalle: "P1" },

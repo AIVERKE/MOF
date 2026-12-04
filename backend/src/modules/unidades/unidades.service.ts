@@ -16,7 +16,6 @@ import { CatalogoNivel } from '../catalogos/entities/catalogo-nivel.entity';
 import { CatalogoRelacion } from '../catalogos/entities/catalogo-relacion.entity';
 import { TipoUnidad } from '../catalogos/entities/tipo-unidad.entity';
 import { esClaseCarrera } from '../catalogos/clase-carrera';
-import { esClaseDecanato } from '../catalogos/clase-decanato';
 import {
   agruparDependientesMof,
   esClaseMof,
@@ -158,31 +157,6 @@ export function agruparProgramasPorTipo<T extends { tipo: string }>(
   return [...grupos.values()].sort((a, b) =>
     a.tipo.localeCompare(b.tipo, 'es', { sensitivity: 'base' }),
   );
-}
-
-/**
- * Para cada unidad cargada, si lleva Programas: su clase es Decanato o algún
- * ancestro lo es. Mismo criterio que `UnidadesService.aplicaProgramas`, sin consultas.
- */
-export function aplicanProgramas(
-  rows: readonly Unidad[],
-): Map<string, boolean> {
-  const porId = new Map(rows.map((r) => [String(r.id), r]));
-  const memo = new Map<string, boolean>();
-  const resolver = (id: string, seen: Set<string>): boolean => {
-    const cached = memo.get(id);
-    if (cached !== undefined) return cached;
-    const u = porId.get(id);
-    if (!u || seen.has(id)) return false;
-    seen.add(id);
-    const aplica =
-      esClaseDecanato(u.tipoUnidad?.descripcion) ||
-      (u.parentId != null && resolver(String(u.parentId), seen));
-    memo.set(id, aplica);
-    return aplica;
-  };
-  for (const r of rows) resolver(String(r.id), new Set());
-  return memo;
 }
 
 /** Valores históricos usados cuando aún no hay fila en mof_config. */
@@ -511,14 +485,11 @@ export class UnidadesService {
     const esCarrera = esClaseCarrera(u.tipoUnidad?.descripcion);
     const sia = esCarrera ? await this.findSiaRows(u.id) : [];
 
-    // `aplicaProgramas` solo decide si la unidad puede editar programas. Los
-    // programas en los que participa se exponen siempre: una unidad fuera de
-    // Decanato que es conjunta de un programa lo ve en solo lectura.
-    const aplicaProgramas = await this.aplicaProgramas(
-      u.tipoUnidad?.descripcion,
-      u.parentId,
-    );
     const programas = await this.findProgramas(u.id);
+    const programasDependientes = await this.findProgramasDependientes(
+      u.id,
+      new Set(programas.map((p) => p.id)),
+    );
 
     return {
       id: Number(u.id),
@@ -596,10 +567,11 @@ export class UnidadesService {
       inventarios,
       esCarrera,
       sia,
-      aplicaProgramas,
       programasCount: programas.length,
       programas,
       programasPorTipo: agruparProgramasPorTipo(programas),
+      programasDependientesCount: programasDependientes.total,
+      programasDependientes: programasDependientes.unidades,
       // 7 campos S-MAU
       tramitesAtendidos: u.tramitesAtendidos ?? null,
       tramites_atendidos: u.tramitesAtendidos ?? null,
@@ -676,11 +648,9 @@ export class UnidadesService {
       return String(a.codigo || '').localeCompare(String(b.codigo || ''));
     });
 
-    const aplican = aplicanProgramas(rows);
     const { totales, porTipo } = await this.contarProgramasPorUnidad();
     return rows.map((u): Record<string, unknown> => ({
       ...this.mapListItem(u, u.parent?.nombre ?? null),
-      aplicaProgramas: aplican.get(String(u.id)) ?? false,
       programasCount: totales.get(String(u.id)) ?? 0,
       programasPorTipo: porTipo.get(String(u.id)) ?? [],
     }));
@@ -716,13 +686,6 @@ export class UnidadesService {
     if (dto.sia?.length && !esClaseCarrera(clase.descripcion)) {
       throwBusiness(ErrorCodes.SIA_SOLO_CARRERA);
     }
-    if (
-      dto.programas?.length &&
-      !(await this.aplicaProgramas(clase.descripcion, dto.parentId))
-    ) {
-      throwBusiness(ErrorCodes.PROGRAMAS_NO_APLICA);
-    }
-
     let sigla = (dto.sigla || '').trim();
     if (
       !sigla ||
@@ -924,21 +887,6 @@ export class UnidadesService {
       await this.assertNoCycle(id, dto.parentId);
       u.parentId = dto.parentId != null ? String(dto.parentId) : null;
     }
-    // Con la clase y el padre finales: ambos pueden cambiar en este mismo PUT.
-    let sincronizarProgramas = false;
-    if (dto.programas !== undefined) {
-      clase ??= await this.claseRepo.findOne({
-        where: { id: u.tipoUnidadId },
-      });
-      sincronizarProgramas = await this.aplicaProgramas(
-        clase?.descripcion,
-        u.parentId,
-      );
-      if (dto.programas.length && !sincronizarProgramas) {
-        throwBusiness(ErrorCodes.PROGRAMAS_NO_APLICA);
-      }
-    }
-
     await this.unidadRepo.manager.transaction(async (m) => {
       await m.save(u);
       if (dto.dependenciasFuncionales) {
@@ -963,8 +911,8 @@ export class UnidadesService {
       if (sincronizarSia) {
         await this.syncSia(m, id, dto.sia!);
       }
-      if (sincronizarProgramas) {
-        await this.syncProgramas(m, id, dto.programas!);
+      if (dto.programas !== undefined) {
+        await this.syncProgramas(m, id, dto.programas);
       }
     });
 
@@ -1220,7 +1168,7 @@ export class UnidadesService {
 
   /**
    * La unidad de la ruta primero, sin repetidos. Las otras pueden ser
-   * cualquier unidad vigente, sea o no de Decanato hacia abajo.
+   * cualquier unidad vigente.
    */
   private async participantesPrograma(
     unidadId: string,
@@ -1918,54 +1866,13 @@ export class UnidadesService {
     return true;
   }
 
-  // --- PROGRAMAS (Decanato hacia abajo) ---
-  /**
-   * Una unidad lleva Programas si su clase es Decanato o si algún ancestro por
-   * `parent_id` lo es. `parentId` puede ser el padre final de un PUT aún sin guardar.
-   */
-  private async aplicaProgramas(
-    claseDescripcion: string | null | undefined,
-    parentId: string | number | null | undefined,
-  ): Promise<boolean> {
-    if (esClaseDecanato(claseDescripcion)) return true;
-    let current = parentId != null ? String(parentId) : null;
-    const seen = new Set<string>();
-    while (current && !seen.has(current)) {
-      seen.add(current);
-      const node = await this.unidadRepo.findOne({
-        where: { id: current },
-        relations: ['tipoUnidad'],
-      });
-      if (!node) return false;
-      if (esClaseDecanato(node.tipoUnidad?.descripcion)) return true;
-      current = node.parentId ?? null;
-    }
-    return false;
-  }
-
-  /** `null` si la unidad no existe o fue dada de baja. */
-  private async aplicaProgramasUnidad(
-    unidadId: number | string,
-  ): Promise<boolean | null> {
+  // --- PROGRAMAS (cualquier unidad) ---
+  /** 404 si la unidad no existe o fue dada de baja. */
+  private async assertUnidadExiste(unidadId: number) {
     const u = await this.unidadRepo.findOne({
       where: { id: String(unidadId) },
-      relations: ['tipoUnidad'],
     });
-    if (!u) return null;
-    return this.aplicaProgramas(u.tipoUnidad?.descripcion, u.parentId);
-  }
-
-  /** 404 si la unidad no existe; indica si lleva el bloque de Programas. */
-  private async unidadAplicaProgramas(unidadId: number) {
-    const aplica = await this.aplicaProgramasUnidad(unidadId);
-    if (aplica == null) notFound(unidadId);
-    return aplica;
-  }
-
-  private async assertUnidadAplicaProgramas(unidadId: number) {
-    if (!(await this.unidadAplicaProgramas(unidadId))) {
-      throwBusiness(ErrorCodes.PROGRAMAS_NO_APLICA, unidadId);
-    }
+    if (!u) notFound(unidadId);
   }
 
   /** Programas vigentes por unidad (totales y desglose por tipo). */
@@ -2078,6 +1985,64 @@ export class UnidadesService {
     return programas.map((p) => this.mapPrograma(p));
   }
 
+  /**
+   * Programas de las unidades que dependen linealmente de la unidad (hijas,
+   * nietas…), agrupados por unidad dependiente en orden de código. Omite los
+   * programas en los que la propia unidad participa: ya salen en los suyos.
+   * Un programa conjunto entre dos dependientes aparece bajo cada una;
+   * `total` cuenta programas distintos.
+   */
+  private async findProgramasDependientes(
+    unidadId: number | string,
+    propios: ReadonlySet<number>,
+  ) {
+    const vacio = { total: 0, unidades: [] };
+    const descendientes = await this.descendientesLineales(unidadId);
+    if (!descendientes.length) return vacio;
+
+    const vinculos = await this.programaUnidadRepo.find({
+      where: { unidadId: In(descendientes.map((d) => String(d.id))) },
+    });
+    const ajenos = vinculos.filter((v) => !propios.has(Number(v.programaId)));
+    if (!ajenos.length) return vacio;
+
+    const programas = await this.findProgramasPorId([
+      ...new Set(ajenos.map((v) => String(v.programaId))),
+    ]);
+    const porId = new Map(
+      programas.map((p) => [String(p.id), this.mapPrograma(p)]),
+    );
+    const porUnidad = new Map<
+      string,
+      ReturnType<UnidadesService['mapPrograma']>[]
+    >();
+    for (const v of ajenos) {
+      const programa = porId.get(String(v.programaId));
+      if (!programa) continue;
+      const lista = porUnidad.get(String(v.unidadId)) ?? [];
+      lista.push(programa);
+      porUnidad.set(String(v.unidadId), lista);
+    }
+
+    const unidades = descendientes
+      .filter((d) => porUnidad.has(String(d.id)))
+      .sort((a, b) =>
+        String(a.codigo ?? '').localeCompare(String(b.codigo ?? ''), 'es', {
+          numeric: true,
+        }),
+      )
+      .map((d) => {
+        const lista = porUnidad.get(String(d.id))!.sort((a, b) => a.id - b.id);
+        return {
+          unidad: d,
+          programasCount: lista.length,
+          programas: lista,
+          programasPorTipo: agruparProgramasPorTipo(lista),
+        };
+      });
+    return { total: porId.size, unidades };
+  }
+
   /** Busca por (programa, unidad): un programa en el que no participa responde 404. */
   private async findProgramaOrFail(unidadId: number, programaId: number) {
     const vinculo = await this.programaUnidadRepo.findOne({
@@ -2095,19 +2060,19 @@ export class UnidadesService {
    * conjunta y ve sus programas en solo lectura. 404 si la unidad no existe.
    */
   async listProgramas(unidadId: number) {
-    await this.unidadAplicaProgramas(unidadId);
+    await this.assertUnidadExiste(unidadId);
     return this.findProgramas(unidadId);
   }
 
   async getPrograma(unidadId: number, programaId: number) {
-    await this.unidadAplicaProgramas(unidadId);
+    await this.assertUnidadExiste(unidadId);
     return this.mapPrograma(
       await this.findProgramaOrFail(unidadId, programaId),
     );
   }
 
   async addPrograma(unidadId: number, dto: ProgramaDto) {
-    await this.assertUnidadAplicaProgramas(unidadId);
+    await this.assertUnidadExiste(unidadId);
     const saved = await this.programaRepo.manager.transaction((m) =>
       this.guardarPrograma(m, String(unidadId), dto, m.create(Programa, {})),
     );
@@ -2117,7 +2082,7 @@ export class UnidadesService {
   }
 
   async updatePrograma(unidadId: number, programaId: number, dto: ProgramaDto) {
-    await this.assertUnidadAplicaProgramas(unidadId);
+    await this.assertUnidadExiste(unidadId);
     const programa = await this.findProgramaOrFail(unidadId, programaId);
     // Sin la relación cargada, `save` no toca los vínculos: los maneja guardarPrograma.
     const row = this.programaRepo.create({
@@ -2137,7 +2102,7 @@ export class UnidadesService {
 
   /** Desvincula la unidad; si el programa queda sin unidades, se da de baja. */
   async removePrograma(unidadId: number, programaId: number) {
-    await this.assertUnidadAplicaProgramas(unidadId);
+    await this.assertUnidadExiste(unidadId);
     await this.findProgramaOrFail(unidadId, programaId);
     await this.programaRepo.manager.transaction((m) =>
       this.desvincularProgramas(m, String(unidadId), [programaId]),
@@ -2303,7 +2268,26 @@ export class UnidadesService {
     hijas: T[],
   ): Promise<T[]> {
     if (!hijas.length) return hijas;
-    const rows: { id: string }[] = await this.unidadRepo.query(
+    const descendientes = await this.descendientesLineales(id);
+    const lineales = new Set(descendientes.map((d) => d.id));
+    return hijas.filter((h) => !lineales.has(h.id));
+  }
+
+  /** Unidades vigentes que cuelgan de la unidad por `parent_id` (hijas, nietas…). */
+  private async descendientesLineales(id: number | string): Promise<
+    {
+      id: number;
+      codigo: string | null;
+      sigla: string | null;
+      nombre: string | null;
+    }[]
+  > {
+    const rows: {
+      id: string;
+      codigo?: string | null;
+      sigla?: string | null;
+      nombre?: string | null;
+    }[] = await this.unidadRepo.query(
       `WITH RECURSIVE descendientes AS (
          SELECT id FROM unidad WHERE parent_id = $1 AND deleted_at IS NULL
          UNION
@@ -2311,11 +2295,16 @@ export class UnidadesService {
          JOIN descendientes d ON u.parent_id = d.id
          WHERE u.deleted_at IS NULL
        )
-       SELECT id FROM descendientes`,
+       SELECT u.id, u.codigo, u.sigla, u.nombre
+       FROM descendientes d JOIN unidad u ON u.id = d.id`,
       [String(id)],
     );
-    const lineales = new Set(rows.map((r) => Number(r.id)));
-    return hijas.filter((h) => !lineales.has(h.id));
+    return rows.map((r) => ({
+      id: Number(r.id),
+      codigo: r.codigo ?? null,
+      sigla: r.sigla ?? null,
+      nombre: r.nombre ?? null,
+    }));
   }
 
   /**

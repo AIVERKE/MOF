@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch, computed, nextTick } from "vue";
 import { rules, FEC_CREACION_MIN, fecCreacionMax } from "@/utils/rules";
-import { swatches, getUsedColors, isClaseCarrera, checkUnidadAplicaProgramas } from "@/utils/mofHelpers";
+import { swatches, getUsedColors, isClaseCarrera } from "@/utils/mofHelpers";
 import { toRelId } from "@/utils/mofMappers";
 import { useAllUnidadesMofStore } from "@/stores/unidades_mof";
 import { useAllClasesMofStore } from "@/stores/clases_mof";
@@ -317,16 +317,6 @@ const isCarrera = computed(() => {
   return isClaseCarrera(claseId);
 });
 
-const isAplicaProgramas = computed(() => {
-  return checkUnidadAplicaProgramas({
-    clase: props.formData?.clase,
-    parentId: props.formData?.parentId,
-    unidad: props.selectedNode,
-    unidades: unidadesStore.unidades,
-    clases: clasesStore.clases,
-  });
-});
-
 // Unidades conjuntas de un programa: cualquier unidad salvo la actual.
 const unidadesParaProgramas = computed(() => {
   const currentId = props.selectedNode?.id || props.formData?.id;
@@ -361,28 +351,27 @@ const activeSectionsConfig = computed(() => {
     }
   }
 
-  if (isAplicaProgramas.value) {
-    const insertIdx = base.findIndex((s) => s.id === "section-sia" || s.id === "section-inventarios");
-    const programasSection = {
-      id: "section-programas",
-      name: "Programas de Unidad",
-      keywords: [
-        "programas",
-        "programa",
-        "investigacion",
-        "investigación",
-        "interaccion",
-        "interacción social",
-        "academico",
-        "académico",
-        "tipo libre",
-      ],
-    };
-    if (insertIdx !== -1) {
-      base.splice(insertIdx + 1, 0, programasSection);
-    } else {
-      base.push(programasSection);
-    }
+  // Cualquier unidad puede registrar programas.
+  const insertIdx = base.findIndex((s) => s.id === "section-sia" || s.id === "section-inventarios");
+  const programasSection = {
+    id: "section-programas",
+    name: "Programas de Unidad",
+    keywords: [
+      "programas",
+      "programa",
+      "investigacion",
+      "investigación",
+      "interaccion",
+      "interacción social",
+      "academico",
+      "académico",
+      "tipo libre",
+    ],
+  };
+  if (insertIdx !== -1) {
+    base.splice(insertIdx + 1, 0, programasSection);
+  } else {
+    base.push(programasSection);
   }
   return base;
 });
@@ -600,7 +589,7 @@ async function confirm() {
     return;
   }
 
-  if (isAplicaProgramas.value && programaTableRef.value && !programaTableRef.value.validate()) {
+  if (programaTableRef.value && !programaTableRef.value.validate()) {
     mostrar("Por favor completa los campos de los programas registrados", "warning");
     const progEl = document.getElementById("section-programas");
     if (progEl) {
@@ -1125,9 +1114,8 @@ function moverAbajo(index) {
             />
           </div>
 
-          <!-- PROGRAMAS DE LA UNIDAD (DECANATO HACIA ABAJO) (MOF-085) -->
+          <!-- PROGRAMAS DE LA UNIDAD (cualquier unidad) (MOF-085) -->
           <div
-            v-if="isAplicaProgramas"
             id="section-programas"
             v-show="isSectionVisible('section-programas')"
             :class="{ 'section-search-match': isSectionHighlighted('section-programas') }"

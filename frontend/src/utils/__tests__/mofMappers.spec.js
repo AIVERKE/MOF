@@ -91,11 +91,10 @@ describe("relaciones internas", () => {
 });
 
 describe("programas en mappers", () => {
-  it("mapBackendToForm mapea programas y aplicaProgramas", () => {
+  it("mapBackendToForm mapea programas", () => {
     const raw = {
       id: 10,
       nombre: "Carrera de Agronomía",
-      aplicaProgramas: true,
       programasCount: 2,
       programas: [
         {
@@ -118,7 +117,6 @@ describe("programas en mappers", () => {
     };
 
     const form = mapBackendToForm(raw);
-    expect(form.aplicaProgramas).toBe(true);
     expect(form.programasCount).toBe(2);
     expect(form.programas).toHaveLength(2);
     expect(form.programas[0]).toEqual({
@@ -141,20 +139,21 @@ describe("programas en mappers", () => {
     });
   });
 
-  it("mapFormToBackend omite el campo programas si aplicaProgramas es false", () => {
+  it("mapFormToBackend envía programas en cualquier unidad, incluido el nivel central", () => {
     const payload = mapFormToBackend({
       nombre: "Rectorado",
-      aplicaProgramas: false,
       programas: [{ tipoId: 2, detalle: "Detalle" }],
     });
 
-    expect(payload.programas).toBeUndefined();
+    expect(payload.programas).toEqual([
+      { tipoId: 2, nombre: "", detalle: "Detalle", resolucion: null },
+    ]);
+    expect(mapFormToBackend({ nombre: "Rectorado", programas: [] }).programas).toEqual([]);
   });
 
   it("mapFormToBackend envía tipoId (no el nombre del tipo) y descarta filas vacías", () => {
     const payload = mapFormToBackend({
       nombre: "Decanato",
-      aplicaProgramas: true,
       programas: [
         {
           id: "5",
@@ -186,7 +185,6 @@ describe("programas en mappers", () => {
   it("mapFormToBackend conserva una fila con solo nombre para que la validación la marque", () => {
     const payload = mapFormToBackend({
       nombre: "Decanato",
-      aplicaProgramas: true,
       programas: [{ tipoId: null, nombre: "Solo nombre", detalle: "" }],
     });
     expect(payload.programas).toEqual([
