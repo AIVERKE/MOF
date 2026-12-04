@@ -87,10 +87,10 @@ const COLOR_DESCRIPTION =
   'Color del nodo: `color` (`#RRGGBB`) es el color propio de la unidad; `null` o vacío vuelve a heredar el de la Clase y, si se omite, se conserva. Un color igual al de la Clase se guarda como `null`. Las lecturas devuelven `colorPropio` (guardado en la unidad), `colorClase` (`tipo_unidad.color`) y `color` (el efectivo: propio o, si no hay, el de la Clase).';
 
 const UNIDAD_BAD_REQUEST =
-  'Error de validación (`VALIDATION_FAILED`, p. ej. nombre o código vacíos, porcentaje fuera de 0–100 o con más de 2 decimales, color que no es `#RRGGBB`), `UNIDAD_CODIGO_DUPLICADO`, `CATALOG_REF_NOT_FOUND`, `SIA_SOLO_CARRERA`, `PLANIFICACION_ESTRATEGICA_INCOMPLETA` (el switch está activo y falta el porcentaje o la descripción) o, en `programas`, `PROGRAMAS_NO_APLICA`, `PROGRAMA_UNIDAD_NO_EXISTE`, `PROGRAMA_NO_PERTENECE_UNIDAD` y `PROGRAMA_ID_DUPLICADO`';
+  'Error de validación (`VALIDATION_FAILED`, p. ej. nombre o código vacíos, porcentaje fuera de 0–100 o con más de 2 decimales, color que no es `#RRGGBB`), `UNIDAD_CODIGO_DUPLICADO`, `CATALOG_REF_NOT_FOUND`, `SIA_SOLO_CARRERA`, `PLANIFICACION_ESTRATEGICA_INCOMPLETA` (el switch está activo y falta el porcentaje o la descripción) o, en `programas`, `PROGRAMA_UNIDAD_NO_EXISTE`, `PROGRAMA_NO_PERTENECE_UNIDAD` y `PROGRAMA_ID_DUPLICADO`';
 
 const PROGRAMA_BAD_REQUEST =
-  'Error de validación (`VALIDATION_FAILED`: `tipoId` no entero, `nombre` o `detalle` vacíos, `unidadIds` con valores no enteros), `TIPO_PROGRAMA_NO_EXISTE` (el `tipoId` no existe o está inactivo), `PROGRAMAS_NO_APLICA` (la unidad no es un Decanato ni depende de uno) o `PROGRAMA_UNIDAD_NO_EXISTE` (una unidad de `unidadIds` no existe)';
+  'Error de validación (`VALIDATION_FAILED`: `tipoId` no entero, `nombre` o `detalle` vacíos, `unidadIds` con valores no enteros), `TIPO_PROGRAMA_NO_EXISTE` (el `tipoId` no existe o está inactivo) o `PROGRAMA_UNIDAD_NO_EXISTE` (una unidad de `unidadIds` no existe)';
 
 const SIA_BAD_REQUEST =
   'Error de validación, `SIA_SOLO_CARRERA` (la unidad no es de tipo Carrera) o `SIA_FILA_VACIA` (la fila no tiene ningún valor)';
@@ -121,7 +121,7 @@ export class MofUnidadesController {
   @Get('unidades')
   @ApiOperation({
     summary: 'Listar unidades',
-    description: `${COLOR_DESCRIPTION} Cada unidad trae \`aplicaProgramas\` (es un Decanato o depende de uno) y \`programasCount\` (programas en los que participa, incluidos los conjuntos; también en las que no aplican y solo participan como conjuntas).`,
+    description: `${COLOR_DESCRIPTION} Cada unidad trae \`programasCount\` (programas en los que participa, incluidos los conjuntos) y \`programasPorTipo\`.`,
   })
   async list() {
     return ResultResponse.ok(
@@ -248,7 +248,7 @@ export class MofUnidadesController {
   @ApiOperation({
     summary: 'Obtener unidad por ID',
     description:
-      'Incluye `esCarrera` (la clase de la unidad es Carrera) y `sia: [{ id, aprobados, reprobados, matriculados }]`; `sia` es `[]` cuando la unidad no es Carrera. Incluye `planificacionEstrategicaAplica`, `planificacionEstrategicaValor` y `planificacionEstrategica`; los dos últimos son `null` cuando el switch está apagado. Incluye `vistasCount` y `descargasCount` (métricas de uso); consultar este endpoint no los incrementa. Incluye `color`, `colorPropio` y `colorClase` (ver `GET /unidades`). Incluye `aplicaProgramas`, `programasCount`, `programas: [{ id, tipo, detalle, unidades }]` (orden de alta; `unidades` son todas las participantes) y `programasPorTipo: [{ tipo, cantidad, programas }]` (agrupados sin distinguir mayúsculas ni acentos, orden alfabético); ambos `[]` si la unidad no aplica.',
+      'Incluye `esCarrera` (la clase de la unidad es Carrera) y `sia: [{ id, aprobados, reprobados, matriculados }]`; `sia` es `[]` cuando la unidad no es Carrera. Incluye `planificacionEstrategicaAplica`, `planificacionEstrategicaValor` y `planificacionEstrategica`; los dos últimos son `null` cuando el switch está apagado. Incluye `vistasCount` y `descargasCount` (métricas de uso); consultar este endpoint no los incrementa. Incluye `color`, `colorPropio` y `colorClase` (ver `GET /unidades`). Incluye `programasCount`, `programas: [{ id, tipo, detalle, unidades }]` (orden de alta; `unidades` son todas las participantes) y `programasPorTipo: [{ tipo, cantidad, programas }]` (agrupados sin distinguir mayúsculas ni acentos, orden alfabético). Incluye `programasDependientesCount` (programas distintos de sus unidades dependientes por línea, hijas, nietas…, sin los que ya tiene la unidad) y `programasDependientes: [{ unidad: { id, codigo, sigla, nombre }, programasCount, programas, programasPorTipo }]` (orden de código).',
   })
   @ApiNotFoundResponse({ description: 'Unidad no encontrada' })
   async findOne(@Param('id', ParseIntPipe) id: number) {
@@ -812,7 +812,7 @@ export class MofUnidadesController {
     );
   }
 
-  // --- PROGRAMAS (Decanato hacia abajo) ---
+  // --- PROGRAMAS (cualquier unidad) ---
   @Get('programas/tipos')
   @ApiOperation({
     summary: 'Catálogo de tipos de programa',
@@ -850,8 +850,7 @@ export class MofUnidadesController {
   @Get('unidades/:id/programas')
   @ApiOperation({
     summary: 'Listar programas de la unidad',
-    description:
-      'Incluye los programas conjuntos en los que participa. Una unidad que no es un Decanato ni depende de uno solo puede participar como conjunta: ve sus programas en solo lectura.',
+    description: 'Incluye los programas conjuntos en los que participa.',
   })
   @ApiParam({ name: 'id', description: 'ID de la unidad' })
   @ApiOkResponse({
@@ -943,10 +942,6 @@ export class MofUnidadesController {
   @ApiParam({ name: 'id', description: 'ID de la unidad' })
   @ApiParam({ name: 'programaId', description: 'ID del programa' })
   @ApiOkResponse({ schema: resultSchema({ type: 'boolean', example: true }) })
-  @ApiBadRequestResponse({
-    description:
-      '`PROGRAMAS_NO_APLICA`: la unidad no es un Decanato ni depende de uno',
-  })
   @ApiForbiddenResponse({ description: 'Requiere rol ADMIN u OPERADOR' })
   @ApiNotFoundResponse({
     description: 'Unidad no encontrada o no participa en el programa',

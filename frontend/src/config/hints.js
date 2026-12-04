@@ -66,7 +66,7 @@ export const hints = {
     sia:
       "Registro de métricas académicas SIA (aprobados, reprobados y matriculados) exclusivo para Carreras",
     programas:
-      "Programas académicos, de investigación o de interacción social y extensión universitaria gestionados por esta unidad facultativa",
+      "Programas académicos, de investigación o de interacción social y extensión universitaria gestionados por esta unidad",
     programaTipo:
       "Programa Académico, Programa Investigación, Programa Interacción Social y Extensión Universitaria, o un tipo nuevo añadido desde la lista",
     programaDetalle:

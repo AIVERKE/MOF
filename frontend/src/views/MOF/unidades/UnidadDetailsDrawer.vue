@@ -2,6 +2,7 @@
 import { ref, computed, watch, onUnmounted } from "vue";
 import { useDisplay } from "vuetify";
 import UnidadActionsMenu from "./UnidadActionsMenu.vue";
+import ProgramaGruposList from "./ProgramaGruposList.vue";
 import { getCleanSigla, isClaseCarrera, agruparProgramasPorTipo } from "@/utils/mofHelpers";
 
 const props = defineProps({
@@ -187,6 +188,10 @@ const panels = computed(() => {
     isClaseCarrera(data.clase ?? data.tipoUnidad)
   );
   const siaRows = Array.isArray(data.sia) ? data.sia : [];
+  const programasCount = data.programasCount ?? (data.programas?.length || 0);
+  const programasDependientesCount = Array.isArray(data.programasDependientes)
+    ? data.programasDependientesCount ?? 0
+    : 0;
   const esDesconcentrada = Boolean(
     data.es_desconcentrada ||
     data.esDesconcentrada ||
@@ -403,22 +408,30 @@ const panels = computed(() => {
           },
         ]
       : []),
-    // Sin exigir aplicaProgramas: una unidad fuera de Decanato que participa
-    // como conjunta ve sus programas en solo lectura.
-    ...((data.programasCount ?? (data.programas?.length || 0)) > 0
+    // Cualquier unidad puede tener programas: el panel sale siempre.
+    {
+      key: "programas",
+      title: "PROGRAMAS",
+      icon: "mdi-folder-outline",
+      avatarColor: "blue-darken-2",
+      badge: programasCount > 0 ? programasCount : undefined,
+      type: "programas",
+      programasPorTipo:
+        Array.isArray(data.programasPorTipo) && data.programasPorTipo.length > 0
+          ? data.programasPorTipo
+          : agruparProgramasPorTipo(data.programas),
+      programasCount,
+    },
+    ...(programasDependientesCount > 0
       ? [
           {
-            key: "programas",
-            title: "PROGRAMAS",
-            icon: "mdi-folder-outline",
-            avatarColor: "blue-darken-2",
-            badge: data.programasCount ?? (data.programas?.length || 0),
-            type: "programas",
-            programasPorTipo:
-              Array.isArray(data.programasPorTipo) && data.programasPorTipo.length > 0
-                ? data.programasPorTipo
-                : agruparProgramasPorTipo(data.programas),
-            programasCount: data.programasCount ?? (data.programas?.length || 0),
+            key: "programas_dependientes",
+            title: "PROGRAMAS DE UNIDADES DEPENDIENTES",
+            icon: "mdi-folder-multiple-outline",
+            avatarColor: "blue-darken-3",
+            badge: programasDependientesCount,
+            type: "programas_dependientes",
+            unidades: data.programasDependientes,
           },
         ]
       : []),
@@ -1084,64 +1097,42 @@ const panels = computed(() => {
 
             <!-- Panel Programas (MOF-085) -->
             <template v-else-if="panel.type === 'programas'">
+              <ProgramaGruposList
+                v-if="panel.programasCount > 0"
+                :grupos="panel.programasPorTipo"
+                :unidad-actual-id="detailData.id"
+              />
+              <div v-else class="d-flex align-center text-caption text-grey py-1">
+                <v-icon size="16" class="mr-1 text-grey-lighten-1">mdi-information-outline</v-icon>
+                <span class="font-italic">Sin programas registrados.</span>
+              </div>
+            </template>
+
+            <!-- Panel Programas de unidades dependientes (hijas, nietas…) -->
+            <template v-else-if="panel.type === 'programas_dependientes'">
               <div class="d-flex flex-column gap-3">
                 <div
-                  v-for="grupo in panel.programasPorTipo"
-                  :key="grupo.tipo"
-                  class="border rounded-lg pa-3 bg-slate-50"
+                  v-for="dep in panel.unidades"
+                  :key="dep.unidad.id"
+                  class="d-flex flex-column gap-2"
+                  data-test="programas-dependiente"
                 >
-                  <div class="d-flex align-center justify-space-between mb-2">
-                    <span class="text-caption font-weight-bold text-slate-800 text-uppercase">
-                      {{ grupo.tipo }}
+                  <div class="d-flex align-center justify-space-between">
+                    <span class="text-caption font-weight-bold text-slate-900">
+                      {{ dep.unidad.nombre }}
+                      <span
+                        v-if="dep.unidad.sigla && dep.unidad.sigla !== '-'"
+                        class="text-medium-emphasis"
+                      >({{ dep.unidad.sigla }})</span>
                     </span>
-                    <v-chip size="x-small" color="primary" variant="flat" class="font-weight-bold">
-                      {{ grupo.cantidad || grupo.programas?.length || 0 }}
+                    <v-chip size="x-small" color="blue-darken-3" variant="flat" class="font-weight-bold">
+                      {{ dep.programasCount ?? dep.programas?.length ?? 0 }}
                     </v-chip>
                   </div>
-                  <v-divider class="mb-2"></v-divider>
-                  <div class="d-flex flex-column gap-2">
-                    <div
-                      v-for="prog in grupo.programas"
-                      :key="prog.id || prog.nombre || prog.detalle"
-                      class="bg-white pa-2 rounded border-thin"
-                    >
-                      <div
-                        v-if="prog.nombre"
-                        class="text-caption font-weight-bold text-slate-900 line-height-1-4"
-                      >
-                        {{ prog.nombre }}
-                      </div>
-                      <div
-                        v-if="prog.detalle"
-                        class="text-caption text-slate-800 line-height-1-4"
-                      >
-                        {{ prog.detalle }}
-                      </div>
-                      <div
-                        v-if="prog.resolucion"
-                        class="d-flex align-center ga-1 mt-1 text-xxs text-medium-emphasis"
-                      >
-                        <v-icon size="12">mdi-file-document-outline</v-icon>
-                        <span>Resolución: {{ prog.resolucion }}</span>
-                      </div>
-                      <div
-                        v-if="prog.unidades && prog.unidades.length > 1"
-                        class="d-flex flex-wrap align-center ga-1 mt-1"
-                      >
-                        <span class="text-xxs text-medium-emphasis">Programa conjunto con:</span>
-                        <v-chip
-                          v-for="u in prog.unidades.filter(un => String(un.id) !== String(detailData.id))"
-                          :key="u.id"
-                          size="x-small"
-                          variant="tonal"
-                          color="info"
-                          class="font-weight-medium text-xxs"
-                        >
-                          {{ u.sigla && u.sigla !== '-' ? u.sigla : u.nombre }}
-                        </v-chip>
-                      </div>
-                    </div>
-                  </div>
+                  <ProgramaGruposList
+                    :grupos="dep.programasPorTipo?.length ? dep.programasPorTipo : agruparProgramasPorTipo(dep.programas)"
+                    :unidad-actual-id="dep.unidad.id"
+                  />
                 </div>
               </div>
             </template>

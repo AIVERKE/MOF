@@ -306,7 +306,7 @@ export class UnidadDto {
   @ApiPropertyOptional({
     type: () => [ProgramaItemDto],
     description:
-      'Programas de la unidad (solo Decanatos y unidades que dependen de uno). Misma convención que `inventarios`: filas con `id` se actualizan, filas sin `id` se crean y los programas vigentes que no se envían se desvinculan de la unidad (si quedan sin unidades, se dan de baja). Si se omite el campo, no se modifica. Enviar filas en una unidad que no aplica responde `PROGRAMAS_NO_APLICA`; `[]` se ignora.',
+      'Programas de la unidad (cualquier unidad puede registrarlos). Misma convención que `inventarios`: filas con `id` se actualizan, filas sin `id` se crean y los programas vigentes que no se envían se desvinculan de la unidad (si quedan sin unidades, se dan de baja). Si se omite el campo, no se modifica; `[]` desvincula todos.',
   })
   @IsOptional()
   @IsArray()
@@ -576,7 +576,7 @@ export class ProgramaDto {
 
   @ApiPropertyOptional({
     description:
-      'Otras unidades que participan en el programa (programa conjunto). La unidad de la ruta siempre participa: no hace falta incluirla y se ignoran repetidos. Si se envía, reemplaza la lista de participantes; si se omite al actualizar, se conserva. Puede ser cualquier unidad vigente (`PROGRAMA_UNIDAD_NO_EXISTE` si no existe); las que no son Decanato ni dependen de uno ven el programa en solo lectura.',
+      'Otras unidades que participan en el programa (programa conjunto). La unidad de la ruta siempre participa: no hace falta incluirla y se ignoran repetidos. Si se envía, reemplaza la lista de participantes; si se omite al actualizar, se conserva. Puede ser cualquier unidad vigente (`PROGRAMA_UNIDAD_NO_EXISTE` si no existe).',
     example: [42],
     type: [Number],
   })

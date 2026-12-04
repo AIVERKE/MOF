@@ -32,6 +32,8 @@ function createFakeDb(seed: Fila[] = [], config: Partial<MofConfig> | null) {
     }),
   };
   const unidadRepo = {
+    // Descendientes lineales del detalle: ninguno.
+    query: jest.fn(() => Promise.resolve([])),
     findOne: jest.fn((opts: { where: { id?: string; codigo?: string } }) => {
       const { id, codigo } = opts.where;
       const row =

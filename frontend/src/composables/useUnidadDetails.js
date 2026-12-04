@@ -121,10 +121,13 @@ export function useUnidadDetails({ unidadesStore }) {
             esCarrera: Boolean(data.esCarrera),
             sia: Array.isArray(data.sia) ? data.sia : [],
             inventarios: Array.isArray(data.inventarios) ? data.inventarios : [],
-            aplicaProgramas: Boolean(data.aplicaProgramas || data.aplica_programas),
             programasCount: data.programasCount ?? data.programas_count ?? 0,
             programas: Array.isArray(data.programas) ? data.programas : [],
             programasPorTipo: Array.isArray(data.programasPorTipo) ? data.programasPorTipo : [],
+            programasDependientesCount: data.programasDependientesCount ?? 0,
+            programasDependientes: Array.isArray(data.programasDependientes)
+              ? data.programasDependientes
+              : [],
             vistasCount: vistasTotal,
             descargasCount: descargasTotal,
             vistas_count: vistasTotal,
