@@ -11,7 +11,15 @@ defineProps({
   unidadActualId: { type: [Number, String], default: null },
 });
 
-const etiquetaUnidad = (u) => (u.sigla && u.sigla !== "-" ? u.sigla : u.nombre);
+const etiquetaUnidad = (u) => {
+  const nombre = String(u?.nombre || "").trim();
+  const sigla = String(u?.sigla || "").trim();
+  const tieneSigla = Boolean(sigla && sigla !== "-");
+  if (nombre && tieneSigla) {
+    return `${nombre} (${sigla})`;
+  }
+  return nombre || (tieneSigla ? sigla : "");
+};
 </script>
 
 <template>
@@ -63,10 +71,10 @@ const etiquetaUnidad = (u) => (u.sigla && u.sigla !== "-" ? u.sigla : u.nombre);
             <v-chip
               v-for="u in prog.unidades.filter((un) => String(un.id) !== String(unidadActualId))"
               :key="u.id"
-              size="x-small"
+              size="small"
               variant="tonal"
               color="info"
-              class="font-weight-medium text-xxs"
+              class="font-weight-medium text-xxs chip-unidad-conjunta"
             >
               {{ etiquetaUnidad(u) }}
             </v-chip>
@@ -76,3 +84,14 @@ const etiquetaUnidad = (u) => (u.sigla && u.sigla !== "-" ? u.sigla : u.nombre);
     </div>
   </div>
 </template>
+
+<style scoped>
+.chip-unidad-conjunta {
+  height: auto !important;
+  min-height: 22px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  white-space: normal !important;
+  line-height: 1.25;
+}
+</style>
