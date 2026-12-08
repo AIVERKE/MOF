@@ -63,6 +63,199 @@ const chartTypes = ref({
   relacion: "column",
 });
 
+// Métricas de Uso por Nodo (buscador independiente por unidad)
+const selectedUnidadMetricaId = ref(null);
+const busquedaUnidadMetrica = ref("");
+const unidadMetricaDetalle = ref(null);
+const loadingUnidadMetrica = ref(false);
+const errorUnidadMetrica = ref(false);
+const metricasChartType = ref("column");
+let metricasRequestSeq = 0;
+
+const normalizeTextoBusqueda = (text) =>
+  String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+const filtrarUnidadMetrica = (value, query, item) => {
+  const q = normalizeTextoBusqueda(query);
+  if (!q) return true;
+  const raw = item?.raw || item || {};
+  const searchable = normalizeTextoBusqueda(
+    `${raw.nombre || ""} ${raw.sigla || ""} ${raw.codigo || ""} ${raw.clase || ""} ${value || ""}`,
+  );
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.every((token) => searchable.includes(token));
+};
+
+const listaUnidadesMetricas = computed(() => {
+  return (unidadesStore.unidades || []).map((u) => {
+    const nombre = u.nombre || u.denominacion || `Unidad #${u.id}`;
+    const sigla = getCleanSigla(u.sigla, u.codigo);
+    const codigo = u.codigo || "";
+    const parts = [nombre];
+    if (sigla && sigla !== "-") parts.push(`(${sigla})`);
+    if (codigo) parts.push(`- ${codigo}`);
+    return {
+      id: u.id,
+      nombre,
+      sigla,
+      codigo,
+      clase: resolveClase(u.clase),
+      title: parts.join(" "),
+    };
+  });
+});
+
+const cargarMetricasUnidad = async (unidadId) => {
+  const reqId = ++metricasRequestSeq;
+  errorUnidadMetrica.value = false;
+
+  if (!unidadId) {
+    unidadMetricaDetalle.value = null;
+    loadingUnidadMetrica.value = false;
+    return;
+  }
+
+  loadingUnidadMetrica.value = true;
+  try {
+    const detalle = await unidadesStore.getUnidadById(unidadId);
+    if (reqId !== metricasRequestSeq) return;
+    if (detalle) {
+      unidadMetricaDetalle.value = detalle;
+    } else {
+      unidadMetricaDetalle.value = null;
+      errorUnidadMetrica.value = true;
+    }
+  } catch {
+    if (reqId !== metricasRequestSeq) return;
+    unidadMetricaDetalle.value = null;
+    errorUnidadMetrica.value = true;
+  } finally {
+    if (reqId === metricasRequestSeq) {
+      loadingUnidadMetrica.value = false;
+    }
+  }
+};
+
+watch(selectedUnidadMetricaId, (newId) => {
+  cargarMetricasUnidad(newId);
+});
+
+const metricasUnidadValores = computed(() => {
+  const d = unidadMetricaDetalle.value;
+  if (!d) return { vistas: 0, descargas: 0, total: 0 };
+  const vistas = Number(d.vistasCount ?? d.vistas_count ?? 0);
+  const descargas = Number(d.descargasCount ?? d.descargas_count ?? 0);
+  return {
+    vistas,
+    descargas,
+    total: vistas + descargas,
+  };
+});
+
+const metricasUsoChartOptions = computed(() => {
+  const { vistas, descargas } = metricasUnidadValores.value;
+  const type = metricasChartType.value;
+  const vistasColor = isColorblind.value ? "#0072B2" : "#0288D1";
+  const descargasColor = isColorblind.value ? "#009E73" : "#00897B";
+
+  const data = [
+    {
+      name: "Aperturas de la Ficha Técnica",
+      y: vistas,
+      color: vistasColor,
+    },
+    {
+      name: "Descargas del Reporte PDF",
+      y: descargas,
+      color: descargasColor,
+    },
+  ];
+
+  const baseOptions = getHighchartsBaseOptions(
+    isDark,
+    {
+      chart: {
+        type,
+        height: 320,
+      },
+      tooltip: {
+        headerFormat: '<span style="font-size:11px;font-weight:bold">{point.key}</span><br>',
+        pointFormat:
+          type === "pie"
+            ? '<span style="color:{point.color}">\u25CF</span> <b>{point.y}</b> registros ({point.percentage:.1f}%)'
+            : '<span style="color:{point.color}">\u25CF</span> <b>{point.y}</b> registros',
+      },
+    },
+    isColorblind,
+  );
+  const { textColor, labelColor, gridLineColor, lineColor } = baseOptions._colors;
+
+  if (type === "column") {
+    return {
+      ...baseOptions,
+      xAxis: {
+        categories: data.map((d) => d.name),
+        labels: { style: { fontSize: "11px", fontWeight: "bold", color: textColor } },
+        lineColor,
+        tickColor: lineColor,
+      },
+      yAxis: {
+        title: { text: "Cantidad", style: { color: textColor } },
+        labels: { style: { color: labelColor } },
+        gridLineColor,
+        allowDecimals: false,
+        min: 0,
+      },
+      plotOptions: {
+        column: {
+          colorByPoint: true,
+          borderRadius: 6,
+          maxPointWidth: 96,
+          dataLabels: {
+            enabled: true,
+            format: "{point.y}",
+            style: { fontSize: "12px", fontWeight: "bold", color: textColor, textOutline: "none" },
+          },
+        },
+      },
+      series: [
+        {
+          name: "Métricas de Uso",
+          data: data.map((d) => ({ y: d.y, color: d.color })),
+          showInLegend: false,
+        },
+      ],
+    };
+  }
+
+  return {
+    ...baseOptions,
+    plotOptions: {
+      pie: {
+        allowPointSelect: true,
+        cursor: "pointer",
+        dataLabels: {
+          enabled: true,
+          format: "<b>{point.name}</b>: {point.y} ({point.percentage:.1f}%)",
+          style: { fontSize: "11px", color: textColor, textOutline: "none" },
+        },
+        showInLegend: true,
+      },
+    },
+    series: [
+      {
+        name: "Métricas de Uso",
+        colorByPoint: true,
+        data,
+      },
+    ],
+  };
+});
+
 const cargarDashboard = async () => {
   const filters = {};
   if (filtroClase.value) filters.clase = filtroClase.value;
@@ -690,6 +883,232 @@ const handleExportCsv = () => {
               </v-card>
             </v-col>
           </v-row>
+        </v-card-text>
+      </v-card>
+
+      <!-- Sección de Métricas de Uso por Nodo -->
+      <v-card
+        class="rounded-xl border-0 shadow-sm mb-6 overflow-hidden"
+        elevation="3"
+        data-test="metricas-uso-nodo-card"
+      >
+        <v-card-title
+          class="pa-5 d-flex align-center justify-space-between flex-wrap gap-2 bg-indigo-lighten-5 border-b"
+        >
+          <div class="d-flex align-center">
+            <v-icon color="info" class="mr-3">mdi-chart-line</v-icon>
+            <div>
+              <span class="text-h6 font-weight-black text-slate-800">
+                MÉTRICAS DE USO POR UNIDAD
+              </span>
+              <div class="text-caption text-slate-500 font-weight-medium">
+                Aperturas de la ficha técnica y descargas de PDF por nodo
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex align-center gap-2">
+            <v-btn
+              v-if="selectedUnidadMetricaId"
+              icon
+              size="small"
+              variant="tonal"
+              color="primary"
+              :loading="loadingUnidadMetrica"
+              @click="cargarMetricasUnidad(selectedUnidadMetricaId)"
+            >
+              <v-icon size="18">mdi-refresh</v-icon>
+              <v-tooltip activator="parent" location="top">
+                Actualizar métricas del nodo
+              </v-tooltip>
+            </v-btn>
+
+            <v-btn-toggle
+              v-model="metricasChartType"
+              mandatory
+              density="compact"
+              color="primary"
+              variant="tonal"
+              rounded="pill"
+            >
+              <v-btn value="column">
+                <v-icon size="18">mdi-chart-bar</v-icon>
+                <v-tooltip activator="parent" location="top">
+                  Gráfico de Barras
+                </v-tooltip>
+              </v-btn>
+              <v-btn value="pie">
+                <v-icon size="18">mdi-chart-pie</v-icon>
+                <v-tooltip activator="parent" location="top">
+                  Gráfico Circular
+                </v-tooltip>
+              </v-btn>
+            </v-btn-toggle>
+          </div>
+        </v-card-title>
+
+        <v-card-text class="pa-6">
+          <v-row align="center" class="mb-4">
+            <v-col cols="12" md="8" lg="6">
+              <label
+                for="metricas-unidad-search"
+                class="text-caption font-weight-black text-slate-700 d-block mb-1"
+              >
+                BUSCAR UNIDAD / NODO
+              </label>
+              <v-autocomplete
+                id="metricas-unidad-search"
+                v-model="selectedUnidadMetricaId"
+                v-model:search="busquedaUnidadMetrica"
+                :items="listaUnidadesMetricas"
+                :custom-filter="filtrarUnidadMetrica"
+                item-title="title"
+                item-value="id"
+                placeholder="Escriba nombre, sigla o código de la unidad..."
+                prepend-inner-icon="mdi-magnify"
+                variant="outlined"
+                density="comfortable"
+                hide-details
+                clearable
+                auto-select-first
+                :menu-props="{ maxHeight: 320 }"
+                no-data-text="No se encontraron unidades con ese criterio"
+                data-test="metricas-unidad-autocomplete"
+              >
+                <template #item="{ props: itemProps, item }">
+                  <v-list-item v-bind="itemProps" :title="item.raw.nombre">
+                    <template #subtitle>
+                      <span class="text-caption">
+                        {{ item.raw.codigo }}
+                        <template v-if="item.raw.sigla && item.raw.sigla !== '-'">
+                          · {{ item.raw.sigla }}
+                        </template>
+                        <template v-if="item.raw.clase">
+                          · {{ item.raw.clase }}
+                        </template>
+                      </span>
+                    </template>
+                  </v-list-item>
+                </template>
+              </v-autocomplete>
+            </v-col>
+          </v-row>
+
+          <!-- Estado sin selección -->
+          <div
+            v-if="!selectedUnidadMetricaId"
+            class="text-center py-10 px-4 rounded-xl bg-slate-50 border"
+            data-test="metricas-empty-state"
+          >
+            <v-icon size="48" color="grey-lighten-1" class="mb-3">
+              mdi-chart-box-outline
+            </v-icon>
+            <div class="text-subtitle-1 font-weight-bold text-slate-700 mb-1">
+              Seleccione una unidad para consultar sus métricas de uso
+            </div>
+            <div class="text-caption text-grey">
+              Busque un nodo por nombre, sigla o código para ver el gráfico de aperturas de ficha técnica y descargas de reporte PDF.
+            </div>
+          </div>
+
+          <!-- Estado cargando -->
+          <div
+            v-else-if="loadingUnidadMetrica"
+            class="text-center py-10"
+          >
+            <v-progress-circular indeterminate color="primary" size="44" />
+            <div class="mt-3 text-caption font-weight-bold text-grey">
+              Consultando métricas de la unidad...
+            </div>
+          </div>
+
+          <!-- Estado error -->
+          <v-alert
+            v-else-if="errorUnidadMetrica"
+            type="error"
+            variant="tonal"
+            class="rounded-lg"
+            density="comfortable"
+          >
+            No se pudieron cargar las métricas de la unidad seleccionada. Intente nuevamente.
+          </v-alert>
+
+          <!-- Resultado y gráfico del nodo -->
+          <div v-else-if="unidadMetricaDetalle" data-test="metricas-nodo-resultado">
+            <div
+              class="d-flex align-center justify-space-between flex-wrap gap-3 pa-4 mb-4 rounded-xl bg-slate-50 border"
+            >
+              <div>
+                <div class="text-subtitle-1 font-weight-black text-slate-800">
+                  {{ unidadMetricaDetalle.denominacion || unidadMetricaDetalle.nombre }}
+                </div>
+                <div class="d-flex align-center flex-wrap gap-2 mt-1">
+                  <v-chip
+                    v-if="unidadMetricaDetalle.codigo"
+                    size="x-small"
+                    label
+                    color="grey-darken-4"
+                    class="font-weight-black"
+                  >
+                    CÓDIGO: {{ unidadMetricaDetalle.codigo }}
+                  </v-chip>
+                  <v-chip
+                    v-if="getCleanSigla(unidadMetricaDetalle.sigla, unidadMetricaDetalle.codigo) !== '-'"
+                    size="x-small"
+                    label
+                    color="primary"
+                    variant="tonal"
+                    class="font-weight-black"
+                  >
+                    SIGLA: {{ getCleanSigla(unidadMetricaDetalle.sigla, unidadMetricaDetalle.codigo) }}
+                  </v-chip>
+                </div>
+              </div>
+
+              <div class="d-flex align-center flex-wrap gap-2">
+                <v-chip
+                  size="small"
+                  variant="tonal"
+                  color="info"
+                  class="font-weight-bold"
+                  data-test="metricas-nodo-vistas"
+                >
+                  <v-icon start size="16">mdi-eye-outline</v-icon>
+                  {{ metricasUnidadValores.vistas }} aperturas de ficha
+                </v-chip>
+                <v-chip
+                  size="small"
+                  variant="tonal"
+                  color="teal"
+                  class="font-weight-bold"
+                  data-test="metricas-nodo-descargas"
+                >
+                  <v-icon start size="16">mdi-download-outline</v-icon>
+                  {{ metricasUnidadValores.descargas }} descargas PDF
+                </v-chip>
+              </div>
+            </div>
+
+            <div
+              v-if="metricasChartType === 'pie' && metricasUnidadValores.total === 0"
+              class="text-center py-8 px-4 rounded-xl bg-slate-50 border"
+            >
+              <v-icon size="40" color="grey-lighten-1" class="mb-2">
+                mdi-chart-pie
+              </v-icon>
+              <div class="text-body-2 font-weight-bold text-slate-700">
+                Esta unidad registra 0 aperturas y 0 descargas PDF
+              </div>
+              <div class="text-caption text-grey mt-1">
+                No hay proporciones para mostrar en el gráfico circular. Cambie a gráfico de barras para ver los valores en 0.
+              </div>
+            </div>
+
+            <highcharts
+              v-else
+              :options="metricasUsoChartOptions"
+            ></highcharts>
+          </div>
         </v-card-text>
       </v-card>
 

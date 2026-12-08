@@ -45,6 +45,15 @@ describe("ProgramaGruposList.vue", () => {
     expect(chips).toEqual(["1", "CARRERA DE QUÍMICA"]);
   });
 
+  it("muestra nombre y sigla cuando la unidad conjunta tiene ambos", () => {
+    const wrapper = mount(ProgramaGruposList, {
+      props: { grupos, unidadActualId: 22 },
+      global: { stubs },
+    });
+    const chips = wrapper.findAll(".v-chip-stub").map((c) => c.text());
+    expect(chips).toEqual(["1", "CARRERA DE INFORMÁTICA (INF)"]);
+  });
+
   it("sin grupos no muestra nada", () => {
     const wrapper = mount(ProgramaGruposList, {
       props: { grupos: [] },
