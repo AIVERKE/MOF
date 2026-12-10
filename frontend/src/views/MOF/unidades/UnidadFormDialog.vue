@@ -439,11 +439,16 @@ function clearSearch() {
 watch(searchQuery, (newVal) => {
   const q = normalizeText(newVal);
   if (!q) return;
-  nextTick(() => {
-    if (matchingSections.value.length > 0) {
-      scrollToSection(matchingSections.value[0].id);
-    }
-  });
+  nextTick()
+    .then(() => {
+      if (matchingSections.value.length > 0) {
+        scrollToSection(matchingSections.value[0].id);
+      }
+    })
+    .catch((err) => {
+      console.error("Error al desplazar a la sección buscada:", err);
+      mostrar("No se pudo enfocar la sección buscada", "error");
+    });
 });
 
 // Limpiar búsqueda al abrir el modal
@@ -580,63 +585,68 @@ function close() {
 async function confirm() {
   if (props.saving) return;
 
-  if (inventarioTableRef.value && !inventarioTableRef.value.validate()) {
-    mostrar("En inventarios, la cantidad debe ser un número entero mayor o igual a 1", "warning");
-    const inventarioEl = document.getElementById("section-inventarios");
-    if (inventarioEl) {
-      inventarioEl.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    return;
-  }
-
-  if (programaTableRef.value && !programaTableRef.value.validate()) {
-    mostrar("Por favor completa los campos de los programas registrados", "warning");
-    const progEl = document.getElementById("section-programas");
-    if (progEl) {
-      progEl.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    return;
-  }
-
-  if (formRef.value) {
-    const result = await formRef.value.validate();
-    const isValid = typeof result === "object" && result !== null ? !!result.valid : !!localFormValid.value;
-
-    if (!isValid) {
-      mostrar("Por favor corrige los campos marcados en rojo antes de guardar", "warning");
-
-      // Si hay un filtro de búsqueda activo en el modal, limpiarlo para garantizar que la sección del error sea visible
-      if (searchQuery.value) {
-        searchQuery.value = "";
+  try {
+    if (inventarioTableRef.value && !inventarioTableRef.value.validate()) {
+      mostrar("En inventarios, la cantidad debe ser un número entero mayor o igual a 1", "warning");
+      const inventarioEl = document.getElementById("section-inventarios");
+      if (inventarioEl) {
+        inventarioEl.scrollIntoView({ behavior: "smooth", block: "center" });
       }
-      await nextTick();
-
-      setTimeout(() => {
-        const formEl = formRef.value?.$el || (typeof formRef.value?.querySelector === "function" ? formRef.value : document);
-        const errorEl =
-          (result?.errors?.[0]?.id && document.getElementById(result.errors[0].id)) ||
-          formEl?.querySelector?.(".v-input--error, .v-field--error");
-
-        if (errorEl) {
-          errorEl.scrollIntoView({ behavior: "smooth", block: "center" });
-          const focusable = errorEl.matches?.("input, textarea, select")
-            ? errorEl
-            : errorEl.querySelector?.(
-                "input:not([type='hidden']):not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex='0']"
-              );
-          if (focusable && typeof focusable.focus === "function") {
-            focusable.focus();
-          }
-        }
-      }, 50);
       return;
     }
-  } else if (!localFormValid.value) {
-    mostrar("Por favor completa los campos requeridos antes de guardar", "warning");
-    return;
-  }
 
-  emit("confirm");
+    if (programaTableRef.value && !programaTableRef.value.validate()) {
+      mostrar("Por favor completa los campos de los programas registrados", "warning");
+      const progEl = document.getElementById("section-programas");
+      if (progEl) {
+        progEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      return;
+    }
+
+    if (formRef.value) {
+      const result = await formRef.value.validate();
+      const isValid = typeof result === "object" && result !== null ? !!result.valid : !!localFormValid.value;
+
+      if (!isValid) {
+        mostrar("Por favor corrige los campos marcados en rojo antes de guardar", "warning");
+
+        // Si hay un filtro de búsqueda activo en el modal, limpiarlo para garantizar que la sección del error sea visible
+        if (searchQuery.value) {
+          searchQuery.value = "";
+        }
+        await nextTick();
+
+        setTimeout(() => {
+          const formEl = formRef.value?.$el || (typeof formRef.value?.querySelector === "function" ? formRef.value : document);
+          const errorEl =
+            (result?.errors?.[0]?.id && document.getElementById(result.errors[0].id)) ||
+            formEl?.querySelector?.(".v-input--error, .v-field--error");
+
+          if (errorEl) {
+            errorEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            const focusable = errorEl.matches?.("input, textarea, select")
+              ? errorEl
+              : errorEl.querySelector?.(
+                  "input:not([type='hidden']):not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex='0']"
+                );
+            if (focusable && typeof focusable.focus === "function") {
+              focusable.focus();
+            }
+          }
+        }, 50);
+        return;
+      }
+    } else if (!localFormValid.value) {
+      mostrar("Por favor completa los campos requeridos antes de guardar", "warning");
+      return;
+    }
+
+    emit("confirm");
+  } catch (err) {
+    console.error("Error al validar el formulario de unidad:", err);
+    mostrar(err?.message || "No se pudo validar el formulario de unidad", "error");
+  }
 }
 
 // --- GESTIÓN DE FUNCIONES (Local UI) ---

@@ -100,16 +100,31 @@ const { isMobile, isPortrait } = useResponsive();
 // Bloqueo de montaje de Vue Flow en celulares en modo vertical (portrait) para evitar error de dimensiones
 const isMobilePortrait = computed(() => isMobile.value && isPortrait.value);
 
+const { mostrar } = useSnackbar();
+
+function reportAsyncError(context, err, userMessage = null) {
+  console.error(`[OrganigramaVueFlow] ${context}:`, err);
+  if (userMessage) {
+    mostrar(userMessage, "error");
+  }
+}
+
 function handleZoomIn() {
-  zoomIn({ duration: 250 });
+  zoomIn({ duration: 250 }).catch((err) =>
+    reportAsyncError("zoomIn", err, "No se pudo acercar el organigrama"),
+  );
 }
 
 function handleZoomOut() {
-  zoomOut({ duration: 250 });
+  zoomOut({ duration: 250 }).catch((err) =>
+    reportAsyncError("zoomOut", err, "No se pudo alejar el organigrama"),
+  );
 }
 
 function handleResetZoom() {
-  fitView({ padding: 0.2, duration: 350 });
+  fitView({ padding: 0.2, duration: 350 }).catch((err) =>
+    reportAsyncError("fitView", err, "No se pudo restablecer el zoom del organigrama"),
+  );
 }
 
 function getCustomEdgePath(edgeProps) {
@@ -135,11 +150,11 @@ function handleVolver() {
   if (typeof window !== "undefined" && window.history.length > 1) {
     router.back();
   } else {
-    router.push("/mof/listar-unidades");
+    router.push("/mof/listar-unidades").catch((err) =>
+      reportAsyncError("router.push", err, "No se pudo volver al listado de unidades"),
+    );
   }
 }
-
-const { mostrar } = useSnackbar();
 
 const theme = useTheme();
 const isDark = computed(() => theme?.global?.current?.value?.dark ?? false);
@@ -253,7 +268,9 @@ const {
 
 function showDetails(unidadId) {
   if (!unidadId) return;
-  centrarNodo(unidadId, { duration: 450 });
+  centrarNodo(unidadId, { duration: 450 }).catch((err) =>
+    reportAsyncError("centrarNodo", err, "No se pudo centrar la unidad en el organigrama"),
+  );
   return baseShowDetails(unidadId);
 }
 const hierarchyDrawer = ref(false);
@@ -449,7 +466,9 @@ function seleccionarPrimerHijo() {
 function ejecutarSubirNivel(targetId) {
   menuSubirNivelAbierto.value = false;
   searchSubirNivel.value = "";
-  manejarClickNodo(targetId);
+  manejarClickNodo(targetId).catch((err) =>
+    reportAsyncError("ejecutarSubirNivel", err, "No se pudo navegar al nivel superior"),
+  );
 }
 
 function seleccionarPrimerAncestro() {
@@ -468,12 +487,16 @@ function contarHijosDirectos(unidadId) {
 
 function bajarNivel(targetId = null) {
   if (targetId) {
-    manejarClickNodo(targetId);
+    manejarClickNodo(targetId).catch((err) =>
+      reportAsyncError("bajarNivel", err, "No se pudo navegar al nivel inferior"),
+    );
     return;
   }
   if (activeDirectChildrenUnits.value.length > 0) {
     const firstChild = activeDirectChildrenUnits.value[0];
-    manejarClickNodo(firstChild.id);
+    manejarClickNodo(firstChild.id).catch((err) =>
+      reportAsyncError("bajarNivel", err, "No se pudo navegar al nivel inferior"),
+    );
   }
 }
 
@@ -490,23 +513,32 @@ async function manejarClickNodo(nodeId) {
   lastClickedNodeId = strId;
   lastClickedTime = now;
 
-  // 1. Abrir detalle de la unidad (ticket: mantener detalle sin interferir con la navegación)
-  showDetails(strId);
+  try {
+    // 1. Abrir detalle de la unidad (ticket: mantener detalle sin interferir con la navegación)
+    const detailsPromise = showDetails(strId);
+    if (detailsPromise && typeof detailsPromise.catch === "function") {
+      detailsPromise.catch((err) =>
+        reportAsyncError("showDetails", err, "No se pudieron cargar los detalles de la unidad"),
+      );
+    }
 
-  // 2. Establecer nodo enfocado para navegación jerárquica / búsqueda visual
-  nodoNavegacionActualId.value = strId;
+    // 2. Establecer nodo enfocado para navegación jerárquica / búsqueda visual
+    nodoNavegacionActualId.value = strId;
 
-  // 3. Actualizar el grafo (en modo enfoque: actualiza clases visuales y edges instantáneamente)
-  updateGraph();
+    // 3. Actualizar el grafo (en modo enfoque: actualiza clases visuales y edges instantáneamente)
+    updateGraph();
 
-  // 4. Si el modo no es libre ('completo'), encuadra animadamente la cámara directamente en el nodo seleccionado
-  if (modoExploracion.value !== "completo") {
-    await nextTick();
-    volarANodos([strId], {
-      padding: 0.18,
-      duration: 650,
-      maxZoom: 1.35,
-    });
+    // 4. Si el modo no es libre ('completo'), encuadra animadamente la cámara directamente en el nodo seleccionado
+    if (modoExploracion.value !== "completo") {
+      await nextTick();
+      await volarANodos([strId], {
+        padding: 0.18,
+        duration: 650,
+        maxZoom: 1.35,
+      });
+    }
+  } catch (err) {
+    reportAsyncError("manejarClickNodo", err, "No se pudo enfocar la unidad seleccionada");
   }
 }
 
@@ -515,16 +547,20 @@ function navegarANodo(unidadId) {
     restablecerVista();
     return;
   }
-  manejarClickNodo(unidadId);
+  manejarClickNodo(unidadId).catch((err) =>
+    reportAsyncError("navegarANodo", err, "No se pudo navegar a la unidad seleccionada"),
+  );
 }
 
 function restablecerVista() {
   if (isAtRoot.value) return;
   nodoNavegacionActualId.value = null;
   updateGraph();
-  nextTick(() => {
-    fitView({ padding: 0.15, duration: 650 });
-  });
+  nextTick()
+    .then(() => fitView({ padding: 0.15, duration: 650 }))
+    .catch((err) =>
+      reportAsyncError("restablecerVista", err, "No se pudo restablecer la vista del organigrama"),
+    );
 }
 
 function subirNivel() {
@@ -535,7 +571,9 @@ function subirNivel() {
     vistaModo.value,
   );
   if (parentId) {
-    manejarClickNodo(parentId);
+    manejarClickNodo(parentId).catch((err) =>
+      reportAsyncError("subirNivel", err, "No se pudo navegar al nivel superior"),
+    );
   } else {
     restablecerVista();
   }
@@ -544,13 +582,24 @@ function subirNivel() {
 function cambiarModoExploracion(nuevoModo) {
   modoExploracion.value = nuevoModo;
   updateGraph();
-  nextTick(() => {
-    if (nodoNavegacionActualId.value && nuevoModo !== "completo") {
-      volarANodos([String(nodoNavegacionActualId.value)], { padding: 0.18, duration: 600, maxZoom: 1.35 });
-    } else {
-      fitView({ padding: 0.15, duration: 600 });
-    }
-  });
+  nextTick()
+    .then(() => {
+      if (nodoNavegacionActualId.value && nuevoModo !== "completo") {
+        return volarANodos([String(nodoNavegacionActualId.value)], {
+          padding: 0.18,
+          duration: 600,
+          maxZoom: 1.35,
+        });
+      }
+      return fitView({ padding: 0.15, duration: 600 });
+    })
+    .catch((err) =>
+      reportAsyncError(
+        "cambiarModoExploracion",
+        err,
+        "No se pudo ajustar la vista al cambiar el modo de exploración",
+      ),
+    );
 }
 
 function toggleVistaCompleta() {
@@ -565,7 +614,9 @@ function toggleVistaCompleta() {
 
 function seleccionarDesdeTabla(unidadId) {
   if (!unidadId) return;
-  manejarClickNodo(unidadId);
+  manejarClickNodo(unidadId).catch((err) =>
+    reportAsyncError("seleccionarDesdeTabla", err, "No se pudo enfocar la unidad seleccionada"),
+  );
 }
 
 // --- COMPUTEDS ---
@@ -780,7 +831,7 @@ async function refreshChart(options = {}) {
     await new Promise((resolve) => setTimeout(resolve, 30));
     updateGraph();
   } catch (e) {
-    mostrar("Error al actualizar organigrama", "error");
+    reportAsyncError("refreshChart", e, "Error al actualizar organigrama");
   } finally {
     isGraphLoading.value = false;
   }
@@ -788,18 +839,30 @@ async function refreshChart(options = {}) {
 
 async function openForm(nodeId = null, edit = false) {
   if (nodeId) {
-    centrarNodo(nodeId, { duration: 400 });
+    centrarNodo(nodeId, { duration: 400 }).catch((err) =>
+      reportAsyncError("centrarNodo", err, "No se pudo centrar la unidad seleccionada"),
+    );
   }
   const node = nodeId ? unidadesByIdMap.value.get(String(nodeId)) : null;
   selectedNode.value = node;
   pendingTargetNodeId.value = nodeId ? String(nodeId) : null;
-  await openUnitForm(node, edit);
-  addDialog.value = true;
+  try {
+    await openUnitForm(node, edit);
+    addDialog.value = true;
+  } catch (err) {
+    reportAsyncError(
+      "openForm",
+      err,
+      err?.message || "No se pudo abrir el formulario de la unidad",
+    );
+  }
 }
 
 function openDeleteDialog(nodeId) {
   if (nodeId) {
-    centrarNodo(nodeId, { duration: 400 });
+    centrarNodo(nodeId, { duration: 400 }).catch((err) =>
+      reportAsyncError("centrarNodo", err, "No se pudo centrar la unidad seleccionada"),
+    );
   }
   selectedNode.value = nodeId
     ? unidadesByIdMap.value.get(String(nodeId))
@@ -810,17 +873,23 @@ function openDeleteDialog(nodeId) {
 // --- Acciones disparadas desde la ficha (UnidadDetailsDrawer) ---
 function onDrawerEdit(id) {
   detailsDrawer.value = false;
-  openForm(id, true);
+  openForm(id, true).catch((err) =>
+    reportAsyncError("onDrawerEdit", err, "No se pudo abrir la edición de la unidad"),
+  );
 }
 
 function onDrawerAddChild(id) {
   detailsDrawer.value = false;
-  openForm(id, false);
+  openForm(id, false).catch((err) =>
+    reportAsyncError("onDrawerAddChild", err, "No se pudo abrir el formulario de unidad dependiente"),
+  );
 }
 
 function onDrawerDependencias(id) {
   detailsDrawer.value = false;
-  verDependencias(id);
+  verDependencias(id).catch((err) =>
+    reportAsyncError("onDrawerDependencias", err, "No se pudieron cargar las dependencias funcionales"),
+  );
 }
 
 function onDrawerDelete(id) {
@@ -846,16 +915,24 @@ async function cambiarDependencia() {
     return;
   }
   const targetId = String(unidadACambiar.value);
-  await unidadesStore.updateNodo(targetId, {
-    parentId: parseInt(unidadDestino.value) || null,
-    razon: razonVal,
-  });
-  if (!unidadesStore.error) {
-    dialog_nodo_chance.value = false;
-    mostrar("¡Cambiado!", "success");
-    refreshChart({ force: true, targetNodeId: targetId });
-  } else {
-    mostrar("Error: " + unidadesStore.error, "error");
+  try {
+    await unidadesStore.updateNodo(targetId, {
+      parentId: parseInt(unidadDestino.value) || null,
+      razon: razonVal,
+    });
+    if (!unidadesStore.error) {
+      dialog_nodo_chance.value = false;
+      mostrar("¡Cambiado!", "success");
+      await refreshChart({ force: true, targetNodeId: targetId });
+    } else {
+      mostrar("Error: " + unidadesStore.error, "error");
+    }
+  } catch (err) {
+    reportAsyncError(
+      "cambiarDependencia",
+      err,
+      err?.message || "No se pudo cambiar la dependencia de la unidad",
+    );
   }
 }
 
@@ -1836,7 +1913,11 @@ async function exportarOrganigrama() {
 
     mostrar("¡PDF generado y descargado correctamente!", "success");
   } catch (error) {
-    mostrar("Error al exportar: " + error.message, "error");
+    reportAsyncError(
+      "exportarOrganigrama",
+      error,
+      "Error al exportar: " + (error?.message || "Error inesperado"),
+    );
   } finally {
     isExportingPdf.value = false;
   }
@@ -1858,7 +1939,7 @@ async function verDependencias(id) {
       mostrar("Esta unidad no tiene dependencias funcionales", "info");
     }
   } catch (e) {
-    mostrar("Error al cargar dependencias", "error");
+    reportAsyncError("verDependencias", e, "Error al cargar dependencias");
   }
 }
 
@@ -2210,34 +2291,37 @@ const updateGraph = () => {
     }
 
     // Control de cámara inteligente inmediato sin setTimeout
-    nextTick(() => {
-      if (pendingTargetNodeId.value) {
-        const targetId = String(pendingTargetNodeId.value);
-        pendingTargetNodeId.value = null;
-        const targetNode = currentNodes.find((n) => String(n.id) === targetId);
-        if (targetNode && !targetNode.data?.isInvisible) {
-          if (modoExploracion.value !== "completo") {
-            nodoNavegacionActualId.value = targetId;
+    nextTick()
+      .then(() => {
+        if (pendingTargetNodeId.value) {
+          const targetId = String(pendingTargetNodeId.value);
+          pendingTargetNodeId.value = null;
+          const targetNode = currentNodes.find((n) => String(n.id) === targetId);
+          if (targetNode && !targetNode.data?.isInvisible) {
+            if (modoExploracion.value !== "completo") {
+              nodoNavegacionActualId.value = targetId;
+            }
+            return volarANodos([targetId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
           }
-          volarANodos([targetId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
+        } else if (nodoNavegacionActualId.value) {
+          const navId = String(nodoNavegacionActualId.value);
+          const navNode = currentNodes.find((n) => String(n.id) === navId);
+          if (navNode && !navNode.data?.isInvisible) {
+            return volarANodos([navId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
+          }
+        } else if (searchLower) {
+          const matchingIds = currentNodes
+            .filter((n) => n.data && n.data.isMatch && !n.data.isInvisible)
+            .map((n) => String(n.id));
+          if (matchingIds.length > 0) {
+            return volarANodos(matchingIds);
+          }
+          return fitView({ padding: 0.15, duration: 800 });
         }
-      } else if (nodoNavegacionActualId.value) {
-        const navId = String(nodoNavegacionActualId.value);
-        const navNode = currentNodes.find((n) => String(n.id) === navId);
-        if (navNode && !navNode.data?.isInvisible) {
-          volarANodos([navId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
-        }
-      } else if (searchLower) {
-        const matchingIds = currentNodes
-          .filter((n) => n.data && n.data.isMatch && !n.data.isInvisible)
-          .map((n) => String(n.id));
-        if (matchingIds.length > 0) {
-          volarANodos(matchingIds);
-        } else {
-          fitView({ padding: 0.15, duration: 800 });
-        }
-      }
-    });
+      })
+      .catch((err) =>
+        reportAsyncError("updateGraph.cameraCache", err, "No se pudo ajustar la cámara del organigrama"),
+      );
     return;
   }
 
@@ -2399,42 +2483,43 @@ const updateGraph = () => {
   setEdges(layoutedEdges);
 
   // Control de cámara inteligente inmediato sin setTimeout
-  nextTick(() => {
-    if (pendingTargetNodeId.value) {
-      const targetId = String(pendingTargetNodeId.value);
-      pendingTargetNodeId.value = null;
-      // Buscar el nodo en su nueva posición tras el recálculo del layout (por si cambió de nivel, clase o padre, o recién se creó)
-      const targetNode = layoutedNodes.find((n) => String(n.id) === targetId);
-      if (targetNode && !targetNode.data?.isInvisible) {
-        if (modoExploracion.value !== "completo") {
-          nodoNavegacionActualId.value = targetId;
+  nextTick()
+    .then(() => {
+      if (pendingTargetNodeId.value) {
+        const targetId = String(pendingTargetNodeId.value);
+        pendingTargetNodeId.value = null;
+        // Buscar el nodo en su nueva posición tras el recálculo del layout (por si cambió de nivel, clase o padre, o recién se creó)
+        const targetNode = layoutedNodes.find((n) => String(n.id) === targetId);
+        if (targetNode && !targetNode.data?.isInvisible) {
+          if (modoExploracion.value !== "completo") {
+            nodoNavegacionActualId.value = targetId;
+          }
+          return volarANodos([targetId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
         }
-        volarANodos([targetId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
-      } else {
-        fitView({ padding: 0.15, duration: 800 });
+        return fitView({ padding: 0.15, duration: 800 });
+      } else if (nodoNavegacionActualId.value) {
+        const navId = String(nodoNavegacionActualId.value);
+        const navNode = layoutedNodes.find((n) => String(n.id) === navId);
+        if (navNode && !navNode.data?.isInvisible) {
+          return volarANodos([navId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
+        }
+        return fitView({ padding: 0.15, duration: 800 });
+      } else if (searchLower) {
+        const matchingIds = layoutedNodes
+          .filter((n) => n.data && n.data.isMatch && !n.data.isInvisible)
+          .map((n) => String(n.id));
+        if (matchingIds.length > 0) {
+          return volarANodos(matchingIds);
+        }
+        return fitView({ padding: 0.15, duration: 800 });
+      } else if (isFirstRender.value) {
+        isFirstRender.value = false;
+        return fitView({ padding: 0.15, duration: 800 });
       }
-    } else if (nodoNavegacionActualId.value) {
-      const navId = String(nodoNavegacionActualId.value);
-      const navNode = layoutedNodes.find((n) => String(n.id) === navId);
-      if (navNode && !navNode.data?.isInvisible) {
-        volarANodos([navId], { padding: 0.18, duration: 650, maxZoom: 1.35 });
-      } else {
-        fitView({ padding: 0.15, duration: 800 });
-      }
-    } else if (searchLower) {
-      const matchingIds = layoutedNodes
-        .filter((n) => n.data && n.data.isMatch && !n.data.isInvisible)
-        .map((n) => String(n.id));
-      if (matchingIds.length > 0) {
-        volarANodos(matchingIds);
-      } else {
-        fitView({ padding: 0.15, duration: 800 });
-      }
-    } else if (isFirstRender.value) {
-      isFirstRender.value = false;
-      fitView({ padding: 0.15, duration: 800 });
-    }
-  });
+    })
+    .catch((err) =>
+      reportAsyncError("updateGraph.cameraLayout", err, "No se pudo ajustar la cámara del organigrama"),
+    );
 };
 
 watch(isDark, () => {
@@ -2452,9 +2537,17 @@ watch(
 
 watch(isMobilePortrait, (isBlocked) => {
   if (!isBlocked) {
-    nextTick(() => {
-      updateGraph();
-    });
+    nextTick()
+      .then(() => {
+        updateGraph();
+      })
+      .catch((err) =>
+        reportAsyncError(
+          "isMobilePortrait.nextTick",
+          err,
+          "No se pudo actualizar el organigrama al cambiar la orientación",
+        ),
+      );
   }
 });
 
@@ -2568,7 +2661,7 @@ onMounted(async () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     updateGraph();
   } catch (err) {
-    mostrar("Error al cargar organigrama", "error");
+    reportAsyncError("onMounted", err, "Error al cargar organigrama");
   } finally {
     isGraphLoading.value = false;
   }
@@ -2576,7 +2669,9 @@ onMounted(async () => {
 
 onNodeClick(({ node }) => {
   if (node?.data?.isInvisible) return;
-  manejarClickNodo(node.id);
+  manejarClickNodo(node.id).catch((err) =>
+    reportAsyncError("onNodeClick", err, "No se pudo abrir la unidad seleccionada"),
+  );
 });
 
 // Watcher inmediato para búsqueda, filtros categóricos, cambios estructurales y navegación
@@ -2623,9 +2718,11 @@ function resetFilters() {
   nodoNavegacionActualId.value = null;
   pendingTargetNodeId.value = null;
   resetDependencias();
-  nextTick(() => {
-    fitView({ padding: 0.15, duration: 650 });
-  });
+  nextTick()
+    .then(() => fitView({ padding: 0.15, duration: 650 }))
+    .catch((err) =>
+      reportAsyncError("resetFilters", err, "No se pudo restablecer la vista del organigrama"),
+    );
 }
 </script>
 
