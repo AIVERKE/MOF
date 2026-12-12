@@ -2887,13 +2887,14 @@ function resetFilters() {
         <v-table density="comfortable">
           <thead>
             <tr class="bg-indigo-lighten-5">
-              <th class="text-caption font-weight-black" style="width: 140px">
+              <th scope="col" class="text-caption font-weight-black" style="width: 140px">
                 CÓDIGO
               </th>
-              <th class="text-caption font-weight-black">
+              <th scope="col" class="text-caption font-weight-black">
                 NOMBRE / DENOMINACIÓN
               </th>
               <th
+                scope="col"
                 class="text-center text-caption font-weight-black"
                 style="width: 80px"
               >
