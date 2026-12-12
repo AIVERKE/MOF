@@ -24,9 +24,12 @@ export function useUnidadActions({
 }) {
   const { mostrar } = useSnackbar();
 
-  async function confirmAddItem() {
+  async function confirmAddItem(submittedData = null) {
     mostrar("Procesando...", "info");
-    const result = await saveUnidad();
+    const result =
+      submittedData !== null && submittedData !== undefined
+        ? await saveUnidad(submittedData)
+        : await saveUnidad();
     if (result?.busy) return result;
     if (result?.success) {
       if (addDialog) addDialog.value = false;

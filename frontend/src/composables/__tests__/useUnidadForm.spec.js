@@ -16,6 +16,8 @@ function buildStores(personal) {
     deleteFuncion: vi.fn(),
     createFuncion: vi.fn(),
     updateFuncion: vi.fn(),
+    subirFuncion: vi.fn().mockResolvedValue(true),
+    bajarFuncion: vi.fn().mockResolvedValue(true),
   };
   const catalog = (key, items) => ({ [key]: items, [`getFetch${key[0].toUpperCase()}${key.slice(1)}`]: vi.fn() });
   return {
@@ -85,5 +87,48 @@ describe("useUnidadForm - sincronización de cargos", () => {
     expect(stores.unidadesStore.deleteCargoDeUnidad).toHaveBeenCalledWith(5, "2");
     expect(stores.unidadesStore.updatePersonalUnidad).toHaveBeenCalledWith(5, "20", 22);
     expect(stores.unidadesStore.updateNivelCargoUnidad).toHaveBeenCalledWith(5, "1", 14);
+  });
+
+  it("saveUnidad(submittedData) persiste el snapshot enviado sin contaminar formData si el guardado falla", async () => {
+    const form = useUnidadForm(stores);
+    await form.openForm({ id: 5 }, true);
+    const originalNombre = form.formData.value.nombre;
+
+    // Simular fallo del backend
+    stores.unidadesStore.error = "Error de validación";
+    const failSnapshot = { ...form.formData.value, nombre: "Nombre Rechazado" };
+    const failRes = await form.saveUnidad(failSnapshot);
+
+    expect(failRes.success).toBe(false);
+    expect(form.formData.value.nombre).toBe(originalNombre);
+
+    // Simular guardado exitoso con snapshot
+    stores.unidadesStore.error = null;
+    const okSnapshot = { ...form.formData.value, nombre: "Nombre Guardado" };
+    const okRes = await form.saveUnidad(okSnapshot);
+
+    expect(okRes.success).toBe(true);
+    expect(stores.unidadesStore.updateUnidad).toHaveBeenLastCalledWith(
+      5,
+      expect.objectContaining({ nombre: "Nombre Guardado" }),
+    );
+    expect(form.formData.value.nombre).toBe("Nombre Guardado");
+  });
+
+  it("moverFuncionArriba y moverFuncionAbajo soportan payload { index, funcionId }", async () => {
+    stores.unidadesStore.getFunciones.mockResolvedValue([
+      { id: 101, funcion: "Primera", baseLegal: "" },
+      { id: 102, funcion: "Segunda", baseLegal: "" },
+    ]);
+    const form = useUnidadForm(stores);
+    await form.openForm({ id: 5 }, true);
+
+    await form.moverFuncionArriba({ index: 1, funcionId: 102 });
+    expect(stores.unidadesStore.subirFuncion).toHaveBeenCalledWith(5, 102);
+    expect(form.formData.value.funciones.map((f) => f.id)).toEqual([102, 101]);
+
+    await form.moverFuncionAbajo({ index: 0, funcionId: 102 });
+    expect(stores.unidadesStore.bajarFuncion).toHaveBeenCalledWith(5, 102);
+    expect(form.formData.value.funciones.map((f) => f.id)).toEqual([101, 102]);
   });
 });
