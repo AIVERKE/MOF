@@ -41,7 +41,7 @@ function updateCantidad(index, value) {
   if (value === "" || value == null) {
     val = "";
   } else {
-    const parsed = parseInt(value, 10);
+    const parsed = Number.parseInt(value, 10);
     val = Number.isNaN(parsed) ? value : parsed;
   }
   emit(

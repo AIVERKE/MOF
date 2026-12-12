@@ -345,7 +345,7 @@ export function mapBackendToForm(raw, options = {}) {
       ? raw.inventarios.map((i) => ({
           id: i.id != null ? Number(i.id) : null,
           descripcion: i.descripcion || "",
-          cantidad: Math.max(1, parseInt(i.cantidad, 10) || 1),
+          cantidad: Math.max(1, Number.parseInt(i.cantidad, 10) || 1),
         }))
       : [],
     programasCount: raw.programasCount ?? raw.programas_count ?? 0,
@@ -491,7 +491,7 @@ export function mapFormToBackend(formData, options = {}) {
           .map((i) => {
             const item = {
               descripcion: i.descripcion.trim(),
-              cantidad: Math.max(1, parseInt(i.cantidad, 10) || 1),
+              cantidad: Math.max(1, Number.parseInt(i.cantidad, 10) || 1),
             };
             if (i.id != null && Number.isInteger(Number(i.id)) && Number(i.id) > 0) {
               item.id = Number(i.id);

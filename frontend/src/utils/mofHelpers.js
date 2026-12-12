@@ -9,7 +9,7 @@
 export const formatDateToString = (date) => {
   if (!date) return null;
   const d = new Date(date);
-  if (isNaN(d.getTime())) return null;
+  if (Number.isNaN(d.getTime())) return null;
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -32,7 +32,7 @@ export const parseDateFromApi = (dateStr) => {
 export const formatDateForDisplay = (dateStr) => {
   if (!dateStr) return "Sin fecha";
   const date = new Date(dateStr);
-  if (isNaN(date.getTime())) return dateStr;
+  if (Number.isNaN(date.getTime())) return dateStr;
   return date.toLocaleDateString("es-ES", {
     day: "2-digit",
     month: "2-digit",
@@ -287,8 +287,8 @@ export const resolveCatalogItem = (value, catalog = []) => {
 export const getSafeId = (val) => {
   if (!val) return null;
   const raw = typeof val === "object" ? (val.id ?? val.value) : val;
-  const parsed = parseInt(raw);
-  return isNaN(parsed) ? null : parsed;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isNaN(parsed) ? null : parsed;
 };
 
 /**
@@ -459,9 +459,9 @@ function getRelativeLuminance(hexColor) {
       .join("");
   }
   if (color.length !== 6) return 0;
-  const r = parseInt(color.substring(0, 2), 16) || 0;
-  const g = parseInt(color.substring(2, 4), 16) || 0;
-  const b = parseInt(color.substring(4, 6), 16) || 0;
+  const r = Number.parseInt(color.substring(0, 2), 16) || 0;
+  const g = Number.parseInt(color.substring(2, 4), 16) || 0;
+  const b = Number.parseInt(color.substring(4, 6), 16) || 0;
   return 0.2126 * sRGBtoLinear(r) + 0.7152 * sRGBtoLinear(g) + 0.0722 * sRGBtoLinear(b);
 }
 
@@ -584,11 +584,11 @@ export const getPesoReal = (unidad, clases = []) => {
   // 1. Dinamización: Priorizar peso_real devuelto por el backend
   if (unidad.peso_real !== null && unidad.peso_real !== undefined) {
     const p = Number(unidad.peso_real);
-    if (!isNaN(p)) return p;
+    if (!Number.isNaN(p)) return p;
   }
   if (unidad.pesoReal !== null && unidad.pesoReal !== undefined) {
     const p = Number(unidad.pesoReal);
-    if (!isNaN(p)) return p;
+    if (!Number.isNaN(p)) return p;
   }
 
   // 2. Fallbacks legacy
@@ -719,10 +719,10 @@ export const compareCodigos = (a, b) => {
   const codB = typeof b === "string" ? b : (b?.data?.codigo ?? b?.codigo ?? "");
   const aParts = String(codA)
     .split(".")
-    .map((p) => parseInt(p, 10) || 0);
+    .map((p) => Number.parseInt(p, 10) || 0);
   const bParts = String(codB)
     .split(".")
-    .map((p) => parseInt(p, 10) || 0);
+    .map((p) => Number.parseInt(p, 10) || 0);
   const maxLen = Math.max(aParts.length, bParts.length);
   for (let i = 0; i < maxLen; i++) {
     const aVal = aParts[i] ?? 0;

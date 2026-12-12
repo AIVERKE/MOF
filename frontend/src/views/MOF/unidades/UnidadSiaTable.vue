@@ -68,7 +68,7 @@ function updateCell(index, key, value) {
   const numValue =
     value === "" || value == null
       ? null
-      : Math.max(0, parseInt(value, 10) || 0);
+      : Math.max(0, Number.parseInt(value, 10) || 0);
   emit(
     "update:modelValue",
     rows.value.map((r, i) => (i === index ? { ...r, [key]: numValue } : r)),
