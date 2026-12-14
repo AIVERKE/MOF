@@ -14,11 +14,11 @@ export function useUnidadDetails({ unidadesStore }) {
   const initialOpenPanels = ref([]);
 
   // Previene registros duplicados de vista ante doble clic, propagación de eventos o rebotes rápidos
-  const lastRegisteredView = { id: null, timestamp: 0 };
+  const lastRegisteredView = { id: "", timestamp: 0 };
   const VISTA_DEDUPLICATION_WINDOW_MS = 800;
 
   let inFlightLoadPromise = null;
-  let inFlightUnitId = null;
+  let inFlightUnitId = "";
 
   async function registrarVista(unidadId) {
     if (!unidadId) return null;
@@ -197,7 +197,7 @@ export function useUnidadDetails({ unidadesStore }) {
       } finally {
         loadingDetail.value = false;
         inFlightLoadPromise = null;
-        inFlightUnitId = null;
+        inFlightUnitId = "";
       }
     })();
 

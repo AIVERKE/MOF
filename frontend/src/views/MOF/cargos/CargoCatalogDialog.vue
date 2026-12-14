@@ -19,8 +19,7 @@ const cargoNivel = ref(null);
 
 const nivelRules = [
   (v) =>
-    v == null ||
-    v === "" ||
+    String(v ?? "").trim() === "" ||
     (Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 99) ||
     "El nivel debe ser un entero entre 1 y 99",
 ];
@@ -49,7 +48,8 @@ async function saveCargo() {
 
   const nombre = cargoName.value.trim().slice(0, 255);
   const descripcion = cargoDescripcion.value.trim().slice(0, 512) || null;
-  const nivelOrden = cargoNivel.value === "" ? null : cargoNivel.value;
+  const nivelStr = String(cargoNivel.value ?? "").trim();
+  const nivelOrden = nivelStr === "" ? null : Number(nivelStr);
 
   const success = props.cargo
     ? await cargosStore.updateCargo(props.cargo.id, nombre, descripcion, cargoActivo.value, nivelOrden)

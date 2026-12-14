@@ -105,4 +105,28 @@ describe("useUnidadDetails - verReporte (PDF de la unidad)", () => {
     expect(pestana.close).toHaveBeenCalled();
     expect(mostrarMock).toHaveBeenCalledWith("Error al abrir el reporte", "error");
   });
+
+  it("deduplica el registro de vista cuando se consulta la misma unidad como number y string dentro de la ventana", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: { vistasCount: 3, descargasCount: 1 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    globalThis.fetch = mockFetch;
+
+    const unidadesStore = {
+      unidades: [],
+      getUnidadById: vi.fn().mockResolvedValue({ id: 7, nombre: "Rectorado" }),
+      getPersonalUnidad: vi.fn().mockResolvedValue([]),
+    };
+
+    const { loadUnidadDetails } = useUnidadDetails({ unidadesStore });
+
+    await loadUnidadDetails(7);
+    await loadUnidadDetails("7");
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][0]).toBe(ENDPOINTS.MOF.VISTAS_UNIDAD(7));
+  });
 });

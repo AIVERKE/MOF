@@ -64,4 +64,14 @@ describe("chartHelpers - getHighchartsBaseOptions", () => {
     expect(opts.colors).toBeUndefined();
     expect(opts._colors.accentColor).toBe("#F57C00");
   });
+
+  it("tolera null, undefined y refs con { value: false } sin lanzar error", () => {
+    const optsNull = getHighchartsBaseOptions(null, {}, null);
+    expect(optsNull._colors.textColor).toBe("#333333");
+    expect(optsNull.colors).toBeUndefined();
+
+    const optsRefFalse = getHighchartsBaseOptions({ value: false }, {}, { value: false });
+    expect(optsRefFalse._colors.textColor).toBe("#333333");
+    expect(optsRefFalse.colors).toBeUndefined();
+  });
 });

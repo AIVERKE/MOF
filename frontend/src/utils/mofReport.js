@@ -35,15 +35,22 @@ function escapeCsvValue(val) {
 const CSV_DELIMITER = ";";
 
 /**
+ * Determina si un filtro activo tiene un valor no vacío tras normalizar null/undefined.
+ * @param {{label: string, value?: string|number|null}|null|undefined} filter
+ * @returns {boolean}
+ */
+function isValidActiveFilter(filter) {
+  return Boolean(filter && String(filter.value ?? "").trim() !== "");
+}
+
+/**
  * Formatea filtros activos para el bloque de contexto del CSV
  * (misma regla que el encabezado PDF).
- * @param {Array<{label: string, value: string}>} activeFilters
+ * @param {Array<{label: string, value?: string|number|null}>} activeFilters
  * @returns {string}
  */
 function formatCsvActiveFilters(activeFilters = []) {
-  const validFilters = (activeFilters || []).filter(
-    (f) => f && f.value !== null && f.value !== undefined && String(f.value).trim() !== ""
-  );
+  const validFilters = (activeFilters || []).filter(isValidActiveFilter);
   if (!validFilters.length) return "Sin filtros";
   return validFilters.map((f) => `${f.label}: ${f.value}`).join(" | ");
 }
@@ -58,7 +65,7 @@ function formatCsvActiveFilters(activeFilters = []) {
  * @param {Array<{header: string, key?: string, getter?: Function}>} options.columns - Definición de columnas
  * @param {Array<Object>} options.rows - Array de objetos a exportar
  * @param {string} [options.title] - Título del reporte
- * @param {Array<{label: string, value: string}>} [options.activeFilters] - Filtros activos (como en PDF)
+ * @param {Array<{label: string, value?: string|number|null}>} [options.activeFilters] - Filtros activos (como en PDF)
  * @returns {boolean}
  */
 export function exportToCsv({
@@ -162,13 +169,12 @@ export function sanitizePdfText(val) {
  * 3. Garantiza que toda línea resultante tenga un ancho <= safeWidth.
  *
  * @param {jsPDF} doc
- * @param {string} rawText
+ * @param {string|number|null|undefined} rawText
  * @param {number} maxWidth
  * @returns {string[]}
  */
 export function wrapSafeText(doc, rawText, maxWidth) {
-  if (rawText === null || rawText === undefined) return ["-"];
-  const sanitized = sanitizePdfText(rawText);
+  const sanitized = sanitizePdfText(rawText ?? "");
   if (!sanitized) return ["-"];
 
   const safeWidth = Math.max(maxWidth, 6);
@@ -399,7 +405,7 @@ export function createBasePdf(orientation = "p") {
  * @param {Object} options
  * @param {string} options.title - Título principal del reporte
  * @param {string} [options.subtitle] - Subtítulo descriptivo
- * @param {Array<{label: string, value: string}>} [options.activeFilters] - Filtros activos aplicados
+ * @param {Array<{label: string, value?: string|number|null}>} [options.activeFilters] - Filtros activos aplicados
  * @param {number} [options.startY=14] - Posición Y inicial
  * @returns {number} Posición Y final después de dibujar la cabecera
  */
@@ -448,9 +454,7 @@ export function drawReportHeader(doc, { title, subtitle, activeFilters = [], sta
   currentY += 4;
 
   // Bloque de Filtros Activos si existen
-  const validFilters = (activeFilters || []).filter(
-    (f) => f && f.value !== null && f.value !== undefined && String(f.value).trim() !== ""
-  );
+  const validFilters = (activeFilters || []).filter(isValidActiveFilter);
 
   if (validFilters.length > 0) {
     doc.setFillColor(241, 245, 249); // Slate 100
@@ -608,13 +612,15 @@ export function drawPurePdfTable(doc, {
   rows.forEach((row, rowIndex) => {
     // 1. Extraer, formatear y envolver texto de cada celda de forma segura
     const cellData = normalizedColumns.map((col) => {
-      let val = "";
+      let val;
       if (typeof col.getter === "function") {
         val = col.getter(row);
       } else if (col.key) {
         val = row[col.key];
+      } else {
+        val = "";
       }
-      const strVal = val === null || val === undefined ? "-" : String(val);
+      const strVal = String(val ?? "-");
 
       const indentMm = typeof col.indentGetter === "function" ? Math.max(0, col.indentGetter(row) || 0) : 0;
       const maxIndent = Math.max(0, col.calculatedWidth - 25);

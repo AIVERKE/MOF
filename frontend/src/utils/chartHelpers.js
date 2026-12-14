@@ -6,12 +6,25 @@
 import { OKABE_ITO_PALETTE } from "./mofHelpers";
 
 /**
+ * Resuelve un indicador booleano recibido como valor primitivo o ref reactivo `{ value }`.
+ *
+ * @param {boolean|{value: boolean}|null|undefined} flag
+ * @returns {boolean}
+ */
+function resolveBooleanFlag(flag) {
+  if (flag && typeof flag === "object" && "value" in flag) {
+    return Boolean(flag.value);
+  }
+  return Boolean(flag);
+}
+
+/**
  * Retorna las opciones base de configuración para Highcharts con soporte dark/light sincronizado
  * y paleta accesible Okabe-Ito para modo daltónico.
  *
- * @param {boolean|{value: boolean}} isDark - Indicador de modo oscuro activo (booleano o ref)
+ * @param {boolean|{value: boolean}|null} [isDark=false] - Indicador de modo oscuro activo (booleano o ref)
  * @param {object} [customOptions] - Opciones adicionales para fusionar en el objeto base
- * @param {boolean|{value: boolean}} [isColorblind=false] - Indicador de modo daltónico activo (booleano o ref)
+ * @param {boolean|{value: boolean}|null} [isColorblind=false] - Indicador de modo daltónico activo (booleano o ref)
  * @returns {object} Opciones base de Highcharts con objeto auxiliar `_colors`
  */
 export function getHighchartsBaseOptions(
@@ -19,19 +32,8 @@ export function getHighchartsBaseOptions(
   customOptions = {},
   isColorblind = false,
 ) {
-  const isDarkVal = Boolean(
-    typeof isDark === "object" && isDark !== null && "value" in isDark
-      ? isDark.value
-      : isDark,
-  );
-
-  const isColorblindVal = Boolean(
-    typeof isColorblind === "object" &&
-      isColorblind !== null &&
-      "value" in isColorblind
-      ? isColorblind.value
-      : isColorblind,
-  );
+  const isDarkVal = resolveBooleanFlag(isDark);
+  const isColorblindVal = resolveBooleanFlag(isColorblind);
 
   const colors = {
     textColor: isDarkVal ? "#E2E8F0" : "#333333",
