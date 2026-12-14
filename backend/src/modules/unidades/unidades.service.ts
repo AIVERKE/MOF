@@ -281,7 +281,10 @@ export class UnidadesService {
     else if (clean === 'SECRETARÍA GENERAL' || clean === 'SECRETARIA GENERAL')
       base = 'SG';
     else {
-      const prefixMatch = clean.match(/^([A-Z0-9]{2,10})\s*[-–]\s*(.+)$/);
+      // Sin `\s*(.+)$`: dos cuantificadores contiguos sobre espacios dan
+      // backtracking cuadrático. `rest` puede traer espacios iniciales; solo
+      // se usa con includes().
+      const prefixMatch = /^([A-Z0-9]{2,10})\s*[-–](.+)$/.exec(clean);
       if (prefixMatch) {
         const prefix = prefixMatch[1];
         const rest = prefixMatch[2];

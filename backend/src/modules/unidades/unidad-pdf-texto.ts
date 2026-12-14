@@ -11,15 +11,33 @@
 /** Encabezado de las unidades que no dependen de una facultad. */
 export const ADMINISTRACION_CENTRAL = 'ADMINISTRACIÓN CENTRAL';
 
-/** Un único token de sigla seguido de guion: "FMENTM - ", "DEC-", "CARR.TS-", "FO.DEC-". */
-const PREFIJO_SIGLA = /^[A-ZÁÉÍÓÚÑÜ0-9.]{2,10}\s*[-–]\s*/u;
+/*
+ * Las expresiones regulares de este módulo evitan cuantificadores contiguos
+ * que puedan consumir los mismos caracteres (p. ej. `.+?\s*` o `[^-]+?\s*`):
+ * ante textos largos sin el delimitador esperado provocan backtracking
+ * polinómico (ReDoS). Donde no basta con un patrón lineal se recorre el texto.
+ */
 
-/** "FACULTAD DE … - " delante de la denominación ("… - DECANATO"). */
-const PREFIJO_FACULTAD = /^FACULTAD\s+DE\s+[^-–]+?\s*[-–]\s*/iu;
+/**
+ * Un único token de sigla seguido de guion: "FMENTM - ", "DEC-", "CARR.TS-",
+ * "FO.DEC-". El grupo 1 es la sigla.
+ */
+const PREFIJO_SIGLA = /^([A-ZÁÉÍÓÚÑÜ0-9.]{2,10})\s*[-–]\s*/u;
 
-/** "FACULTAD DE …" hasta "-DECANATO", hasta el siguiente " - " o hasta el final. */
-const FACULTAD_EN_NOMBRE =
-  /(FACULTAD\s+DE\s+.+?)\s*(?:[-–]\s*DECANATO\b|\s[-–]\s|$)/iu;
+/**
+ * "FACULTAD DE … - " delante de la denominación ("… - DECANATO"). Los
+ * espacios antes del guion quedan dentro de `[^-–]+`, que no puede cruzar el
+ * guion: el match es el mismo que con un cuantificador perezoso.
+ */
+const PREFIJO_FACULTAD = /^FACULTAD\s+DE\s[^-–]+[-–]\s*/iu;
+
+/** Inicio de "FACULTAD DE …" en un nombre con los espacios ya colapsados. */
+const INICIO_FACULTAD = /FACULTAD DE ./iu;
+
+/** "DECANATO" tras un guion (con `lastIndex` justo después del guion). */
+const DECANATO_TRAS_GUION = / ?DECANATO\b/iuy;
+
+const GUIONES = new Set(['-', '–']);
 
 const CONECTORES = new Set([
   'de',
@@ -56,7 +74,13 @@ const SIGLAS = new Set([
   'TIC',
 ]);
 
-const PALABRA = /\([^)]*\)|[\p{L}\p{N}]+/gu;
+/**
+ * Una palabra o un paréntesis completo. Dentro del paréntesis se excluye "("
+ * para que un "(" sin cerrar no se recorra hasta el final una y otra vez.
+ */
+const PALABRA = /\([^()]*\)|[\p{L}\p{N}]+/gu;
+/** Aclaración entre paréntesis ("(Académico)"). */
+const PARENTESIS = /\([^()]*\)/g;
 const VOCAL = /[AEIOUÁÉÍÓÚÜ]/u;
 /** Abreviaturas sin vocales que no son siglas. */
 const ABREVIATURAS = new Set(['DR', 'SR', 'SRS']);
@@ -129,16 +153,45 @@ export function nivelMof(nivel: string | null | undefined): string {
  * paréntesis. "Sustantivo (Académico)" → "Sustantivo".
  */
 export function tipoUnidadMof(tipo: string | null | undefined): string {
-  return tituloEs((tipo ?? '').replace(/\s*\([^)]*\)/g, ''));
+  return tituloEs(sinParentesis(tipo ?? ''));
 }
 
-/** "FACULTAD DE …" contenida en el nombre (el del Decanato), en mayúsculas. */
+/** Quita cada "(…)" junto con los espacios que lo preceden. */
+function sinParentesis(texto: string): string {
+  let resultado = '';
+  let desde = 0;
+  for (const match of texto.matchAll(PARENTESIS)) {
+    resultado += texto.slice(desde, match.index).trimEnd();
+    desde = match.index + match[0].length;
+  }
+  return resultado + texto.slice(desde);
+}
+
+/**
+ * "FACULTAD DE …" contenida en el nombre (el del Decanato), en mayúsculas:
+ * hasta "-DECANATO", hasta el siguiente " - " o hasta el final.
+ */
 export function facultadDesdeNombre(
   nombre: string | null | undefined,
 ): string | null {
-  const match = FACULTAD_EN_NOMBRE.exec((nombre ?? '').trim());
-  if (!match) return null;
-  const facultad = match[1].replace(/\s+/g, ' ').trim();
+  const texto = (nombre ?? '').replace(/\s+/g, ' ').trim();
+  const inicio = INICIO_FACULTAD.exec(texto);
+  if (!inicio) return null;
+
+  // Primer carácter de la denominación, tras "FACULTAD DE ".
+  const denominacion = inicio.index + inicio[0].length - 1;
+  let fin = texto.length;
+  for (let i = denominacion + 1; i < texto.length; i++) {
+    if (!GUIONES.has(texto[i])) continue;
+    const entreEspacios = texto[i - 1] === ' ' && texto[i + 1] === ' ';
+    DECANATO_TRAS_GUION.lastIndex = i + 1;
+    if (entreEspacios || DECANATO_TRAS_GUION.test(texto)) {
+      fin = i;
+      break;
+    }
+  }
+
+  const facultad = texto.slice(inicio.index, fin).trim();
   return facultad ? facultad.toLocaleUpperCase('es') : null;
 }
 
@@ -166,9 +219,7 @@ export function nombresUnidadesMof(
   });
   return cortos.map((corto, i) => {
     if ((veces.get(corto.toLocaleLowerCase('es')) ?? 0) < 2) return corto;
-    const sigla = PREFIJO_SIGLA.exec(originales[i])?.[0]
-      .replace(/[-–\s]+$/u, '')
-      .replace(/\.$/, '');
+    const sigla = PREFIJO_SIGLA.exec(originales[i])?.[1].replace(/\.$/, '');
     return sigla ? `${corto} (${sigla})` : corto;
   });
 }

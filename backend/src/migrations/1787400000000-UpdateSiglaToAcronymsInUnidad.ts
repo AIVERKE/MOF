@@ -13,7 +13,8 @@ function slugAcronym(name: string, fallbackId: string | number): string {
   if (clean === 'SECRETARÍA GENERAL' || clean === 'SECRETARIA GENERAL')
     return 'SG';
 
-  const prefixMatch = clean.match(/^([A-Z0-9]{2,10})\s*[-–]\s*(.+)$/);
+  // Patrón lineal (sin `\s*(.+)$`); `rest` solo se usa con includes().
+  const prefixMatch = /^([A-Z0-9]{2,10})\s*[-–](.+)$/.exec(clean);
   if (prefixMatch) {
     const prefix = prefixMatch[1];
     const rest = prefixMatch[2];

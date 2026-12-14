@@ -24,12 +24,23 @@ export function normalizeCargoName(value: string): string {
     .toUpperCase();
 }
 
+/**
+ * Quita los guiones de los extremos recorriendo el texto (sin `/-+$/`, que
+ * tiene backtracking cuadrático ante muchos guiones seguidos).
+ */
+function sinGuionesExtremos(value: string): string {
+  let inicio = 0;
+  let fin = value.length;
+  while (inicio < fin && value[inicio] === '-') inicio++;
+  while (fin > inicio && value[fin - 1] === '-') fin--;
+  return value.slice(inicio, fin);
+}
+
 /** Slug corto para codigo: letras/números y guiones. */
 export function slugCargo(nombre: string): string {
-  return normalizeCargoName(nombre)
-    .replace(/[^A-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
+  return sinGuionesExtremos(
+    normalizeCargoName(nombre).replace(/[^A-Z0-9]+/g, '-'),
+  ).slice(0, 40);
 }
 
 /**
