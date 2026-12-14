@@ -33,7 +33,7 @@ jobs:
         continue-on-error: true
 
       - name: Verificar tipos y sintaxis
-        run: npx tsc --noEmit
+        run: ./node_modules/.bin/tsc --noEmit
 
       - name: Compilar proyecto (Build)
         run: npm run build
