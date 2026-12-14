@@ -2,7 +2,7 @@
 import { ref, watch, computed, nextTick } from "vue";
 import { rules, FEC_CREACION_MIN, fecCreacionMax } from "@/utils/rules";
 import { swatches, getUsedColors, isClaseCarrera } from "@/utils/mofHelpers";
-import { toRelId } from "@/utils/mofMappers";
+import { getEmptyFormData, toRelId } from "@/utils/mofMappers";
 import { useAllUnidadesMofStore } from "@/stores/unidades_mof";
 import { useAllClasesMofStore } from "@/stores/clases_mof";
 
@@ -38,6 +38,7 @@ const props = defineProps({
 const emit = defineEmits([
   "update:modelValue",
   "update:formValid",
+  "update:formData",
   "confirm",
   "add-funcion",
   "edit-funcion",
@@ -45,6 +46,51 @@ const emit = defineEmits([
   "mover-arriba",
   "mover-abajo",
 ]);
+
+function deepCloneValue(value) {
+  if (value === null || value === undefined || typeof value !== "object") {
+    return value;
+  }
+  if (value instanceof Date) {
+    return new Date(value.getTime());
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => deepCloneValue(item));
+  }
+  const cloned = {};
+  for (const key of Object.keys(value)) {
+    cloned[key] = deepCloneValue(value[key]);
+  }
+  return cloned;
+}
+
+function cloneFormData(source) {
+  const base = getEmptyFormData();
+  if (!source || typeof source !== "object") {
+    return base;
+  }
+  const cloned = deepCloneValue(source);
+  for (const key of Object.keys(cloned)) {
+    if (cloned[key] !== undefined) {
+      base[key] = cloned[key];
+    }
+  }
+  if (base.es_troncal) {
+    if (!base.lado) {
+      base.lado = "AUTOMATICO";
+    }
+    base.es_sub_troncal = false;
+    base.es_subtroncal = false;
+  } else {
+    const isSub = Boolean(base.es_sub_troncal || base.es_subtroncal);
+    base.es_sub_troncal = isSub;
+    base.es_subtroncal = isSub;
+  }
+  return base;
+}
+
+const localForm = ref(cloneFormData(props.formData));
+const isHydrating = ref(false);
 
 const unidadesStore = useAllUnidadesMofStore();
 const clasesStore = useAllClasesMofStore();
@@ -62,7 +108,7 @@ const usedColors = computed(() =>
 // Título y texto de apoyo accesible para el encabezado del diálogo
 const dialogTitle = computed(() => {
   if (props.isEditMode) {
-    const nombre = props.formData?.nombre || props.formData?.denominacion || "";
+    const nombre = localForm.value?.nombre || localForm.value?.denominacion || "";
     return {
       prefix: "Editar:",
       target: nombre,
@@ -303,7 +349,7 @@ const STOP_WORDS = new Set([
 ]);
 
 const isCarrera = computed(() => {
-  const claseId = props.formData?.clase;
+  const claseId = localForm.value?.clase;
   if (!claseId) return false;
   const found = clasesStore.clases.find(
     (c) => String(c.id) === String(claseId),
@@ -319,7 +365,7 @@ const isCarrera = computed(() => {
 
 // Unidades conjuntas de un programa: cualquier unidad salvo la actual.
 const unidadesParaProgramas = computed(() => {
-  const currentId = props.selectedNode?.id || props.formData?.id;
+  const currentId = props.selectedNode?.id || localForm.value?.id;
   return (unidadesStore.unidades || []).filter(
     (u) => String(u.id) !== String(currentId),
   );
@@ -451,59 +497,99 @@ watch(searchQuery, (newVal) => {
     });
 });
 
-// Limpiar búsqueda al abrir el modal
-watch(
-  () => props.modelValue,
-  (val) => {
-    if (val) {
-      searchQuery.value = "";
-    }
-  },
-);
-
 const formRef = ref(null);
+const nuevaRelacionExterna = ref("");
 
 // Sincronizar formValid con el padre
 const localFormValid = ref(props.formValid);
-watch(localFormValid, (val) => emit("update:formValid", val));
+watch(
+  () => props.formValid,
+  (val) => {
+    localFormValid.value = val;
+  },
+);
+watch(localFormValid, (val) => {
+  if (isHydrating.value) return;
+  emit("update:formValid", val);
+});
+
+function hydrateLocalForm(source) {
+  isHydrating.value = true;
+  localForm.value = cloneFormData(source);
+  searchQuery.value = "";
+  nuevaRelacionExterna.value = "";
+  colorMenu.value = false;
+  modalFuncionDialog.value = false;
+  editingFuncionIndex.value = null;
+  formFuncion.value = { funcion: "", baseLegal: "" };
+  localFormValid.value = props.formValid;
+  if (inventarioTableRef.value) {
+    inventarioTableRef.value.saveAttempted = false;
+  }
+  if (programaTableRef.value) {
+    programaTableRef.value.saveAttempted = false;
+  }
+  nextTick()
+    .then(() => {
+      formRef.value?.resetValidation?.();
+      localFormValid.value = props.formValid;
+      isHydrating.value = false;
+    })
+    .catch((err) => {
+      isHydrating.value = false;
+      console.error("Error al hidratar el formulario de unidad:", err);
+    });
+}
+
+// Re-hidratar copia local al abrir el modal o cuando el padre reemplaza formData
+watch(
+  [() => props.modelValue, () => props.formData],
+  ([isOpen, newFormData]) => {
+    if (isOpen) {
+      hydrateLocalForm(newFormData);
+    }
+  },
+  { immediate: true },
+);
 
 const selectedClaseObj = computed(() => {
-  if (!props.formData?.clase) return null;
+  if (!localForm.value?.clase) return null;
   return clasesStore.clases.find(
-    (c) => String(c.id) === String(props.formData.clase),
+    (c) => String(c.id) === String(localForm.value.clase),
   );
 });
 
 const claseColor = computed(() => selectedClaseObj.value?.color || null);
 
 const effectiveFormColor = computed(() => {
-  return props.formData?.color || claseColor.value || "#1976D2";
+  return localForm.value?.color || claseColor.value || "#1976D2";
 });
 
 /**
  * Si se selecciona que es Unidad Troncal, desactiva sub-troncal.
  */
 watch(
-  () => props.formData.es_troncal,
+  () => localForm.value.es_troncal,
   (val) => {
+    if (isHydrating.value) return;
     if (val) {
-      if (!props.formData.lado) {
-        props.formData.lado = "AUTOMATICO";
+      if (!localForm.value.lado) {
+        localForm.value.lado = "AUTOMATICO";
       }
-      props.formData.es_sub_troncal = false;
-      props.formData.es_subtroncal = false;
+      localForm.value.es_sub_troncal = false;
+      localForm.value.es_subtroncal = false;
     }
   },
-  { immediate: true },
 );
 
 watch(
-  () => props.formData.es_sub_troncal || props.formData.es_subtroncal,
+  () => localForm.value.es_sub_troncal || localForm.value.es_subtroncal,
   (val) => {
-    props.formData.es_sub_troncal = !!val;
-    props.formData.es_subtroncal = !!val;
-    if (val && props.formData.es_troncal) {
-      props.formData.es_troncal = false;
+    if (isHydrating.value) return;
+    localForm.value.es_sub_troncal = !!val;
+    localForm.value.es_subtroncal = !!val;
+    if (val && localForm.value.es_troncal) {
+      localForm.value.es_troncal = false;
     }
   },
 );
@@ -512,20 +598,19 @@ watch(
  * Si se desmarca "¿Es Unidad Desconcentrada?", limpiar dependencias funcionales
  */
 watch(
-  () => props.formData?.es_desconcentrada,
+  () => localForm.value?.es_desconcentrada,
   (val) => {
-    if (!val && props.formData?.dependenciasFuncionales?.length) {
-      props.formData.dependenciasFuncionales = [];
+    if (isHydrating.value) return;
+    if (!val && localForm.value?.dependenciasFuncionales?.length) {
+      localForm.value.dependenciasFuncionales = [];
     }
   },
 );
 
-const nuevaRelacionExterna = ref("");
-
 const internalRelUnitIds = computed({
   get: () => [
     ...new Set(
-      (props.formData.relacionesInternas || [])
+      (localForm.value.relacionesInternas || [])
         .map((r) => toRelId(typeof r === "object" && r !== null ? r.relacionadaId : r))
         .filter((id) => id != null),
     ),
@@ -538,11 +623,12 @@ const internalRelUnitIds = computed({
           .filter((id) => id != null),
       ),
     ];
-    props.formData.relacionesInternas = uniqueIds.map((idNum) => {
+    const currentRels = localForm.value.relacionesInternas || [];
+    localForm.value.relacionesInternas = uniqueIds.map((idNum) => {
       const encontrada = (unidadesStore.unidades || []).find(
         (u) => Number(u.id) === idNum,
       );
-      const existing = (props.formData.relacionesInternas || []).find(
+      const existing = currentRels.find(
         (r) => toRelId(typeof r === "object" && r !== null ? r.relacionadaId : r) === idNum,
       );
       return {
@@ -565,16 +651,18 @@ const internalRelUnitIds = computed({
 function agregarRelacionExterna() {
   const desc = (nuevaRelacionExterna.value || "").trim();
   if (!desc) return;
-  if (!props.formData.relacionesExternas) {
-    props.formData.relacionesExternas = [];
-  }
-  props.formData.relacionesExternas.push({ descripcion: desc });
+  localForm.value.relacionesExternas = [
+    ...(localForm.value.relacionesExternas || []),
+    { descripcion: desc },
+  ];
   nuevaRelacionExterna.value = "";
 }
 
 function eliminarRelacionExterna(index) {
-  if (props.formData.relacionesExternas) {
-    props.formData.relacionesExternas.splice(index, 1);
+  if (localForm.value.relacionesExternas) {
+    localForm.value.relacionesExternas = localForm.value.relacionesExternas.filter(
+      (_, i) => i !== index,
+    );
   }
 }
 
@@ -594,7 +682,6 @@ async function confirm() {
       }
       return;
     }
-
     if (programaTableRef.value && !programaTableRef.value.validate()) {
       mostrar("Por favor completa los campos de los programas registrados", "warning");
       const progEl = document.getElementById("section-programas");
@@ -637,12 +724,15 @@ async function confirm() {
         }, 50);
         return;
       }
+      localFormValid.value = true;
+      emit("update:formValid", true);
     } else if (!localFormValid.value) {
       mostrar("Por favor completa los campos requeridos antes de guardar", "warning");
       return;
     }
 
-    emit("confirm");
+    const snapshot = cloneFormData(localForm.value);
+    emit("confirm", snapshot);
   } catch (err) {
     console.error("Error al validar el formulario de unidad:", err);
     mostrar(err?.message || "No se pudo validar el formulario de unidad", "error");
@@ -651,8 +741,8 @@ async function confirm() {
 
 // --- GESTIÓN DE FUNCIONES (Local UI) ---
 function abrirModalFuncion(index = null) {
-  if (index !== null) {
-    formFuncion.value = { ...props.formData.funciones[index] };
+  if (index !== null && localForm.value.funciones?.[index]) {
+    formFuncion.value = { ...localForm.value.funciones[index] };
     editingFuncionIndex.value = index;
   } else {
     formFuncion.value = { funcion: "", baseLegal: "" };
@@ -662,31 +752,65 @@ function abrirModalFuncion(index = null) {
 }
 
 function guardarFuncion() {
-  if (editingFuncionIndex.value !== null) {
-    emit("edit-funcion", {
-      index: editingFuncionIndex.value,
+  const currentList = Array.isArray(localForm.value.funciones)
+    ? [...localForm.value.funciones]
+    : [];
+  if (
+    editingFuncionIndex.value !== null &&
+    editingFuncionIndex.value >= 0 &&
+    editingFuncionIndex.value < currentList.length
+  ) {
+    currentList[editingFuncionIndex.value] = {
+      ...currentList[editingFuncionIndex.value],
       funcion: formFuncion.value.funcion,
-      baseLegal: formFuncion.value.baseLegal,
-    });
+      baseLegal: formFuncion.value.baseLegal || "",
+    };
   } else {
-    emit("add-funcion", {
+    const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+    currentList.push({
+      id: null,
+      tempId,
       funcion: formFuncion.value.funcion,
-      baseLegal: formFuncion.value.baseLegal,
+      baseLegal: formFuncion.value.baseLegal || "",
     });
   }
+  localForm.value.funciones = currentList;
   modalFuncionDialog.value = false;
 }
 
 function eliminarFuncion(index) {
-  emit("remove-funcion", index);
+  if (!Array.isArray(localForm.value.funciones)) return;
+  localForm.value.funciones = localForm.value.funciones.filter((_, i) => i !== index);
 }
 
 function moverArriba(index) {
-  emit("mover-arriba", index);
+  const currentList = localForm.value.funciones || [];
+  if (index <= 0 || index >= currentList.length) return;
+  const nextList = [...currentList];
+  const current = nextList[index];
+  const prev = nextList[index - 1];
+  nextList[index] = prev;
+  nextList[index - 1] = current;
+  localForm.value.funciones = nextList;
+
+  if (props.isEditMode && current?.id && prev?.id) {
+    emit("mover-arriba", { index, funcionId: current.id });
+  }
 }
 
 function moverAbajo(index) {
-  emit("mover-abajo", index);
+  const currentList = localForm.value.funciones || [];
+  if (index < 0 || index >= currentList.length - 1) return;
+  const nextList = [...currentList];
+  const current = nextList[index];
+  const next = nextList[index + 1];
+  nextList[index] = next;
+  nextList[index + 1] = current;
+  localForm.value.funciones = nextList;
+
+  if (props.isEditMode && current?.id && next?.id) {
+    emit("mover-abajo", { index, funcionId: current.id });
+  }
 }
 </script>
 
@@ -805,7 +929,7 @@ function moverAbajo(index) {
           <v-row>
             <v-col cols="12" md="8">
               <v-text-field
-                v-model="formData.nombre"
+                v-model="localForm.nombre"
                 label="Nombre de la Unidad"
                 :hint="hints.unidadForm.nombre"
                 :persistent-hint="false"
@@ -816,11 +940,11 @@ function moverAbajo(index) {
             </v-col>
             <v-col cols="12" md="4">
               <v-text-field
-                v-model="formData.sigla"
+                v-model="localForm.sigla"
                 label="Sigla (ej: FCPN)"
                 :hint="hints.unidadForm.sigla"
                 :persistent-hint="false"
-                :rules="[rules.required, rules.siglaNotCodigo(formData.codigo), rules.siglaValida]"
+                :rules="[rules.required, rules.siglaNotCodigo(localForm.codigo), rules.siglaValida]"
 
                 variant="underlined"
                 autocomplete="off"
@@ -828,7 +952,7 @@ function moverAbajo(index) {
             </v-col>
             <v-col cols="12" md="4">
               <v-text-field
-                v-model="formData.codigo"
+                v-model="localForm.codigo"
                 label="Código"
                 :hint="hints.unidadForm.codigo"
                 :persistent-hint="false"
@@ -839,7 +963,7 @@ function moverAbajo(index) {
             </v-col>
             <v-col cols="12" md="4">
               <v-text-field
-                v-model="formData.resCreacion"
+                v-model="localForm.resCreacion"
                 label="Nro de Resolución"
                 :hint="hints.unidadForm.resCreacion"
                 :persistent-hint="false"
@@ -849,7 +973,7 @@ function moverAbajo(index) {
             </v-col>
             <v-col cols="12" md="4">
               <v-date-input
-                v-model="formData.fecCreacion"
+                v-model="localForm.fecCreacion"
                 label="Fecha de Creación"
                 persistent-placeholder
                 :min="FEC_CREACION_MIN"
@@ -863,7 +987,7 @@ function moverAbajo(index) {
             </v-col>
             <v-col cols="12">
               <v-textarea
-                v-model="formData.objetivo"
+                v-model="localForm.objetivo"
                 label="Objetivo Institucional"
                 :hint="hints.unidadForm.objetivo"
                 :persistent-hint="false"
@@ -903,7 +1027,7 @@ function moverAbajo(index) {
           </div>
 
           <v-card
-            v-if="formData.funciones?.length"
+            v-if="localForm.funciones?.length"
             variant="outlined"
             class="rounded-md border-slate-200 overflow-hidden mb-8"
           >
@@ -924,7 +1048,7 @@ function moverAbajo(index) {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(f, i) in formData.funciones" :key="f.id || f.tempId || i" class="border-b-slate">
+                <tr v-for="(f, i) in localForm.funciones" :key="f.id || f.tempId || i" class="border-b-slate">
                   <td class="px-3 py-2 border-r-slate" style="width: 40%">{{ f.funcion }}</td>
                   <td class="px-3 py-2 border-r-slate" style="width: 40%">{{ f.baseLegal }}</td>
                   <td class="text-right px-3 py-1 text-no-wrap" style="width: 20%">
@@ -946,7 +1070,7 @@ function moverAbajo(index) {
                       size="x-small"
                       variant="text"
                       color="primary"
-                      :disabled="i === formData.funciones.length - 1"
+                      :disabled="i === localForm.funciones.length - 1"
                       @click="moverAbajo(i)"
                     >
                       <v-icon size="16">mdi-arrow-down</v-icon>
@@ -1013,28 +1137,28 @@ function moverAbajo(index) {
                   </div>
                 </div>
                 <v-switch
-                  v-model="formData.es_desconcentrada"
+                  v-model="localForm.es_desconcentrada"
                   color="primary"
                   hide-details
                   inset
                   density="compact"
                 >
                   <v-tooltip activator="parent" location="top">
-                    {{ formData.es_desconcentrada ? 'Desactivar condición de unidad desconcentrada' : 'Marcar como unidad desconcentrada' }}
+                    {{ localForm.es_desconcentrada ? 'Desactivar condición de unidad desconcentrada' : 'Marcar como unidad desconcentrada' }}
                   </v-tooltip>
                 </v-switch>
               </div>
 
               <v-expand-transition>
-                <div v-if="formData.es_desconcentrada" class="mt-3 pt-2">
+                <div v-if="localForm.es_desconcentrada" class="mt-3 pt-2">
                   <SelectAllUnidades
-                    v-model="formData.dependenciasFuncionales"
+                    v-model="localForm.dependenciasFuncionales"
                     type="autocomplete"
                     label="Dependencias Funcionales (Coordinación transversal)"
                     :hint="hints.unidadForm.dependenciasFuncionales"
                     :persistent-hint="false"
                     multiple
-                    :exclude-id="formData.id"
+                    :exclude-id="localForm.id"
                   />
                 </div>
               </v-expand-transition>
@@ -1050,7 +1174,7 @@ function moverAbajo(index) {
             <v-row class="mt-2">
               <v-col cols="12" md="4" class="pt-3">
                 <SelectAllTipos
-                  v-model="formData.tipo"
+                  v-model="localForm.tipo"
                   label="Tipo de Unidad"
                   :hint="hints.unidadForm.tipo"
                   :persistent-hint="false"
@@ -1059,7 +1183,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="4" class="pt-3">
                 <SelectAllNiveles
-                  v-model="formData.nivel"
+                  v-model="localForm.nivel"
                   label="Nivel Jerárquico"
                   :hint="hints.unidadForm.nivel"
                   :persistent-hint="false"
@@ -1068,7 +1192,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="4" class="pt-3">
                 <SelectAllRelaciones
-                  v-model="formData.relacion"
+                  v-model="localForm.relacion"
                   :hint="hints.unidadForm.relacion"
                   :persistent-hint="false"
                   :rules="[rules.required]"
@@ -1076,7 +1200,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="6" class="pt-3">
                 <SelectAllClases
-                  v-model="formData.clase"
+                  v-model="localForm.clase"
                   label="Instancia"
                   :hint="hints.unidadForm.clase"
                   :persistent-hint="false"
@@ -1093,7 +1217,7 @@ function moverAbajo(index) {
             class="my-3"
           >
             <CargosUnidadTable
-              v-model="formData.cargos"
+              v-model="localForm.cargos"
               :hint="hints.unidadForm.cargos"
             />
           </div>
@@ -1107,7 +1231,7 @@ function moverAbajo(index) {
           >
             <UnidadInventarioTable
               ref="inventarioTableRef"
-              v-model="formData.inventarios"
+              v-model="localForm.inventarios"
             />
           </div>
 
@@ -1120,7 +1244,7 @@ function moverAbajo(index) {
             class="my-3"
           >
             <UnidadSiaTable
-              v-model="formData.sia"
+              v-model="localForm.sia"
             />
           </div>
 
@@ -1133,7 +1257,7 @@ function moverAbajo(index) {
           >
             <UnidadProgramaTable
               ref="programaTableRef"
-              v-model="formData.programas"
+              v-model="localForm.programas"
               :unidades-disponibles="unidadesParaProgramas"
             />
           </div>
@@ -1153,12 +1277,12 @@ function moverAbajo(index) {
               <v-col cols="12" md="6" class="pr-md-2 mb-2 mb-md-0">
                 <div class="pa-3 rounded-lg border bg-surface">
                   <v-switch
-                    v-model="formData.es_troncal"
+                    v-model="localForm.es_troncal"
                     color="primary"
                     hide-details
                     density="comfortable"
                     label="¿Troncal Principal?"
-                    :disabled="!!(formData.es_sub_troncal || formData.es_subtroncal)"
+                    :disabled="!!(localForm.es_sub_troncal || localForm.es_subtroncal)"
                   />
                   <div class="text-caption text-grey-darken-1 mt-1 pl-1">
                     Columna institucional central (Rectorado, Vicerrectorado)
@@ -1168,12 +1292,12 @@ function moverAbajo(index) {
               <v-col cols="12" md="6" class="pl-md-2">
                 <div class="pa-3 rounded-lg border bg-surface">
                   <v-switch
-                    v-model="formData.es_sub_troncal"
+                    v-model="localForm.es_sub_troncal"
                     color="teal-darken-1"
                     hide-details
                     density="comfortable"
                     label="¿Es Sub-troncal?"
-                    :disabled="!!formData.es_troncal"
+                    :disabled="!!localForm.es_troncal"
                   />
                   <div class="text-caption text-grey-darken-1 mt-1 pl-1">
                     Columna vertical local de su facultad o dirección (ej. Vicedecanato)
@@ -1185,13 +1309,13 @@ function moverAbajo(index) {
               <v-col cols="12">
                 <div class="text-caption font-weight-bold mb-2 text-grey-darken-2">
                   {{
-                    formData.es_troncal
+                    localForm.es_troncal
                       ? 'Lado de salida de sus dependencias (Troncal Principal):'
                       : 'Lado de preferencia en el Organigrama:'
                   }}
                 </div>
                 <v-btn-toggle
-                  v-model="formData.lado"
+                  v-model="localForm.lado"
                   mandatory
                   color="primary"
                   density="comfortable"
@@ -1201,21 +1325,21 @@ function moverAbajo(index) {
                 >
                   <v-btn value="IZQUIERDA" class="flex-grow-1 text-caption">
                     <v-icon start size="16">mdi-arrow-left-bold</v-icon>
-                    {{ formData.es_troncal ? 'Ala Izquierda' : 'Izquierda' }}
+                    {{ localForm.es_troncal ? 'Ala Izquierda' : 'Izquierda' }}
                   </v-btn>
                   <v-btn value="CENTRO" class="flex-grow-1 text-caption">
                     <v-icon start size="16">mdi-format-align-center</v-icon>
-                    {{ formData.es_troncal ? 'Ambas Alas' : 'Centro' }}
+                    {{ localForm.es_troncal ? 'Ambas Alas' : 'Centro' }}
                   </v-btn>
                   <v-btn value="DERECHA" class="flex-grow-1 text-caption">
                     <v-icon start size="16">mdi-arrow-right-bold</v-icon>
-                    {{ formData.es_troncal ? 'Ala Derecha' : 'Derecha' }}
+                    {{ localForm.es_troncal ? 'Ala Derecha' : 'Derecha' }}
                   </v-btn>
                   <v-btn value="AUTOMATICO" class="flex-grow-1 text-caption">
                     <v-icon start size="16">mdi-auto-fix</v-icon> Automático
                   </v-btn>
                 </v-btn-toggle>
-                <div v-if="formData.es_troncal" class="text-caption text-grey mt-1 pl-1">
+                <div v-if="localForm.es_troncal" class="text-caption text-grey mt-1 pl-1">
                   Define hacia qué ala se desplegarán las dependencias directas de esta unidad troncal.
                 </div>
               </v-col>
@@ -1237,7 +1361,7 @@ function moverAbajo(index) {
             <v-row dense>
               <v-col cols="12" md="6">
                 <v-text-field
-                  v-model="formData.ejecucionPoa"
+                  v-model="localForm.ejecucionPoa"
                   label="Ejecución POA"
                   :hint="hints.unidadForm.ejecucionPoa"
                   :persistent-hint="false"
@@ -1249,7 +1373,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="6">
                 <v-text-field
-                  v-model="formData.ejecucionPresupuestaria"
+                  v-model="localForm.ejecucionPresupuestaria"
                   label="Ejecución Presupuestaria"
                   :hint="hints.unidadForm.ejecucionPresupuestaria"
                   :persistent-hint="false"
@@ -1261,7 +1385,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="6">
                 <v-text-field
-                  v-model="formData.cargaHorariaProgramada"
+                  v-model="localForm.cargaHorariaProgramada"
                   label="Carga Horaria Programada"
                   :hint="hints.unidadForm.cargaHorariaProgramada"
                   :persistent-hint="false"
@@ -1273,7 +1397,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="6">
                 <v-text-field
-                  v-model="formData.cargaHorariaEjecutada"
+                  v-model="localForm.cargaHorariaEjecutada"
                   label="Carga Horaria Ejecutada"
                   :hint="hints.unidadForm.cargaHorariaEjecutada"
                   :persistent-hint="false"
@@ -1285,7 +1409,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="6">
                 <v-text-field
-                  v-model="formData.ubicacion"
+                  v-model="localForm.ubicacion"
                   label="Ubicación"
                   :hint="hints.unidadForm.ubicacion"
                   :persistent-hint="false"
@@ -1297,7 +1421,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12" md="6">
                 <v-text-field
-                  v-model="formData.infraestructura"
+                  v-model="localForm.infraestructura"
                   label="Infraestructura Física Utilizada"
                   :hint="hints.unidadForm.infraestructura"
                   :persistent-hint="false"
@@ -1309,7 +1433,7 @@ function moverAbajo(index) {
               </v-col>
               <v-col cols="12">
                 <v-textarea
-                  v-model="formData.tramitesAtendidos"
+                  v-model="localForm.tramitesAtendidos"
                   label="Trámites Atendidos"
                   :hint="hints.unidadForm.tramitesAtendidos"
                   :persistent-hint="false"
@@ -1342,7 +1466,7 @@ function moverAbajo(index) {
                     ¿Corresponde a esta unidad?
                   </span>
                   <v-switch
-                    v-model="formData.planificacionEstrategicaAplica"
+                    v-model="localForm.planificacionEstrategicaAplica"
                     color="indigo"
                     density="compact"
                     hide-details
@@ -1352,11 +1476,11 @@ function moverAbajo(index) {
                 </div>
               </div>
 
-              <div v-if="formData.planificacionEstrategicaAplica">
+              <div v-if="localForm.planificacionEstrategicaAplica">
                 <v-row dense>
                   <v-col cols="12" md="4">
                     <v-text-field
-                      v-model="formData.planificacionEstrategicaValor"
+                      v-model="localForm.planificacionEstrategicaValor"
                       type="number"
                       step="0.01"
                       min="0"
@@ -1376,7 +1500,7 @@ function moverAbajo(index) {
                   </v-col>
                   <v-col cols="12">
                     <v-textarea
-                      v-model="formData.planificacionEstrategica"
+                      v-model="localForm.planificacionEstrategica"
                       label="Descripción de Planificación Estratégica"
                       :hint="hints.unidadForm.planificacionEstrategica"
                       :persistent-hint="false"
@@ -1412,7 +1536,7 @@ function moverAbajo(index) {
               <v-col cols="12">
                 <SelectAllUnidades
                   v-model="internalRelUnitIds"
-                  v-model:custom-texts="formData.coordinacionesInternas"
+                  v-model:custom-texts="localForm.coordinacionesInternas"
                   allow-custom-text
                   type="autocomplete"
                   label="Coordinación Interna"
@@ -1421,7 +1545,7 @@ function moverAbajo(index) {
                   :persistent-hint="false"
                   multiple
                   :enable-batch-groups="true"
-                  :exclude-id="formData.id"
+                  :exclude-id="localForm.id"
                 />
               </v-col>
               <v-col cols="12">
@@ -1449,9 +1573,9 @@ function moverAbajo(index) {
                     Agregar
                   </v-btn>
                 </div>
-                <div v-if="formData.relacionesExternas?.length" class="d-flex flex-wrap gap-1">
+                <div v-if="localForm.relacionesExternas?.length" class="d-flex flex-wrap gap-1">
                   <v-chip
-                    v-for="(rel, idx) in formData.relacionesExternas"
+                    v-for="(rel, idx) in localForm.relacionesExternas"
                     :key="idx"
                     closable
                     color="indigo-darken-1"
@@ -1491,7 +1615,7 @@ function moverAbajo(index) {
                     >PERSONALIZAR COLOR</span
                   >
                   <span
-                    v-if="!formData.color"
+                    v-if="!localForm.color"
                     class="text-xxs text-medium-emphasis ml-1"
                   >
                     (Hereda de clase)
@@ -1503,7 +1627,7 @@ function moverAbajo(index) {
               </template>
               <v-card min-width="300" class="pa-3">
                 <div
-                  v-if="formData.color"
+                  v-if="localForm.color"
                   class="mb-3 d-flex justify-space-between align-center"
                 >
                   <span class="text-caption text-medium-emphasis"
@@ -1513,7 +1637,7 @@ function moverAbajo(index) {
                     size="x-small"
                     variant="text"
                     color="primary"
-                    @click="formData.color = null"
+                    @click="localForm.color = null"
                   >
                     Usar color de la Clase
                   </v-btn>
@@ -1537,10 +1661,10 @@ function moverAbajo(index) {
                       :color="c"
                       size="24"
                       class="cursor-pointer border-sm shadow-sm hover-scale"
-                      @click="formData.color = c"
+                      @click="localForm.color = c"
                     >
                       <v-icon
-                        v-if="formData.color?.toUpperCase() === c.toUpperCase()"
+                        v-if="localForm.color?.toUpperCase() === c.toUpperCase()"
                         size="14"
                         color="white"
                         >mdi-check</v-icon
@@ -1558,22 +1682,22 @@ function moverAbajo(index) {
                   Paleta Institucional
                 </div>
                 <v-color-picker
-                  :model-value="formData.color || effectiveFormColor"
+                  :model-value="localForm.color || effectiveFormColor"
                   mode="hex"
                   :swatches="swatches"
                   show-swatches
                   hide-inputs
                   flat
-                  @update:model-value="(val) => (formData.color = val)"
+                  @update:model-value="(val) => (localForm.color = val)"
                 />
               </v-card>
             </v-menu>
 
-            <span :class="formData.oficial ? '' : 'text-red'">{{
-              formData.oficial ? "OFICIAL" : "NO OFICIAL"
+            <span :class="localForm.oficial ? '' : 'text-red'">{{
+              localForm.oficial ? "OFICIAL" : "NO OFICIAL"
             }}</span>
             <v-switch
-              v-model="formData.oficial"
+              v-model="localForm.oficial"
               color="primary"
               hide-details
               inset

@@ -114,21 +114,23 @@ export function useUnidadForm(stores) {
   /**
    * Guarda o actualiza la unidad y sincroniza sus relaciones
    */
-  async function saveUnidad() {
+  async function saveUnidad(submittedData = null) {
     // Un segundo clic mientras se guarda reenviaría todos los cargos nuevos con el mismo snapshot original.
     if (saving.value) return { success: false, busy: true };
     saving.value = true;
     try {
-      return await doSaveUnidad();
+      return await doSaveUnidad(submittedData);
     } finally {
       saving.value = false;
     }
   }
 
-  async function doSaveUnidad() {
+  async function doSaveUnidad(submittedData = null) {
     if (!formValid.value) return { success: false, error: "Formulario inválido" };
 
-    const pIdVal = formData.value.parentId;
+    const activeForm = submittedData || formData.value;
+    const activeIsCarrera = isClaseCarrera(activeForm?.clase, clasesStore?.clases);
+    const pIdVal = activeForm.parentId;
 
     // 0. Bloqueo de creación de raíces sueltas cuando la estructura ya tiene unidades
     if (!isEditMode.value && !pIdVal && unidadesStore.unidades?.length > 0) {
@@ -143,10 +145,10 @@ export function useUnidadForm(stores) {
       const parentNode = unidadesStore.unidades.find(u => String(u.id) === String(pIdVal));
       if (parentNode) {
         const parentWeight = getPesoReal(parentNode, clasesStore.clases);
-        const currentWeight = getPesoReal({ clase: formData.value.clase }, clasesStore.clases);
+        const currentWeight = getPesoReal({ clase: activeForm.clase }, clasesStore.clases);
 
         if (currentWeight <= parentWeight) {
-          const claseNombre = clasesStore.clases.find(c => String(c.id) === String(formData.value.clase))?.descripcion || "seleccionada";
+          const claseNombre = clasesStore.clases.find(c => String(c.id) === String(activeForm.clase))?.descripcion || "seleccionada";
           const padreNombre = clasesStore.clases.find(c => String(c.id) === String(parentNode.clase))?.descripcion || "del padre";
           return { 
             success: false, 
@@ -157,8 +159,8 @@ export function useUnidadForm(stores) {
     }
 
     // Validación de inventarios: si una fila tiene descripción, su cantidad debe ser un entero >= 1
-    if (Array.isArray(formData.value?.inventarios)) {
-      const invalidInventario = formData.value.inventarios.find(
+    if (Array.isArray(activeForm?.inventarios)) {
+      const invalidInventario = activeForm.inventarios.find(
         (i) =>
           i &&
           typeof i.descripcion === "string" &&
@@ -176,13 +178,13 @@ export function useUnidadForm(stores) {
       }
     }
 
-    const dataToSend = mapFormToBackend(formData.value, {
-      isCarrera: isCarrera.value,
+    const dataToSend = mapFormToBackend(activeForm, {
+      isCarrera: activeIsCarrera,
       clasesCatalog: clasesStore?.clases,
     });
 
     let success = false;
-    let unidadId = formData.value.id;
+    let unidadId = activeForm.id;
 
     try {
       if (isEditMode.value) {
@@ -202,7 +204,7 @@ export function useUnidadForm(stores) {
           cargosOriginales.value.map((m) => [String(m.cargoId), m]),
         );
         const newByCargo = new Map(
-          (formData.value.cargos || []).map((c) => [String(c.cargoId), c]),
+          (activeForm.cargos || []).map((c) => [String(c.cargoId), c]),
         );
 
         for (const [cargoId, old] of oldByCargo) {
@@ -223,7 +225,7 @@ export function useUnidadForm(stores) {
         // --- SINCRONIZACIÓN DE FUNCIONES (MOF-013) ---
         // Regla de oro: Blindar IDs. Nunca delete+create de filas existentes.
         const oldFuncs = funcionesOriginales.value || [];
-        const newFuncs = formData.value.funciones || [];
+        const newFuncs = activeForm.funciones || [];
         const newIdsSet = new Set(
           newFuncs
             .filter((f) => f.id != null && f.id !== "")
@@ -258,6 +260,10 @@ export function useUnidadForm(stores) {
               });
             }
           }
+        }
+
+        if (submittedData) {
+          formData.value = submittedData;
         }
 
         return { success: true, unidadId };
@@ -300,14 +306,34 @@ export function useUnidadForm(stores) {
     }
   }
 
-  async function moverFuncionArriba(index) {
-    if (index <= 0 || !formData.value.funciones?.length) return;
-    const current = formData.value.funciones[index];
-    const prev = formData.value.funciones[index - 1];
+  async function moverFuncionArriba(indexOrPayload) {
+    const isPayloadObj = indexOrPayload !== null && typeof indexOrPayload === "object";
+    const funcionId = isPayloadObj ? indexOrPayload.funcionId : null;
+    const list = formData.value.funciones || [];
+
+    if (funcionId != null) {
+      const idx = list.findIndex((f) => String(f.id) === String(funcionId));
+      if (idx > 0) {
+        const current = list[idx];
+        const prev = list[idx - 1];
+        list[idx] = prev;
+        list[idx - 1] = current;
+      }
+      const unidadId = formData.value.id || selectedNode.value?.id;
+      if (isEditMode.value && unidadId) {
+        await unidadesStore.subirFuncion(unidadId, funcionId);
+      }
+      return;
+    }
+
+    const index = indexOrPayload;
+    if (index <= 0 || !list.length) return;
+    const current = list[index];
+    const prev = list[index - 1];
 
     // Reordenamiento local reactivo
-    formData.value.funciones[index] = prev;
-    formData.value.funciones[index - 1] = current;
+    list[index] = prev;
+    list[index - 1] = current;
 
     // Persistencia inmediata en BD si ambas filas ya están guardadas en el backend
     const unidadId = formData.value.id || selectedNode.value?.id;
@@ -316,19 +342,34 @@ export function useUnidadForm(stores) {
     }
   }
 
-  async function moverFuncionAbajo(index) {
-    if (
-      index < 0 ||
-      !formData.value.funciones?.length ||
-      index >= formData.value.funciones.length - 1
-    )
+  async function moverFuncionAbajo(indexOrPayload) {
+    const isPayloadObj = indexOrPayload !== null && typeof indexOrPayload === "object";
+    const funcionId = isPayloadObj ? indexOrPayload.funcionId : null;
+    const list = formData.value.funciones || [];
+
+    if (funcionId != null) {
+      const idx = list.findIndex((f) => String(f.id) === String(funcionId));
+      if (idx >= 0 && idx < list.length - 1) {
+        const current = list[idx];
+        const next = list[idx + 1];
+        list[idx] = next;
+        list[idx + 1] = current;
+      }
+      const unidadId = formData.value.id || selectedNode.value?.id;
+      if (isEditMode.value && unidadId) {
+        await unidadesStore.bajarFuncion(unidadId, funcionId);
+      }
       return;
-    const current = formData.value.funciones[index];
-    const next = formData.value.funciones[index + 1];
+    }
+
+    const index = indexOrPayload;
+    if (index < 0 || !list.length || index >= list.length - 1) return;
+    const current = list[index];
+    const next = list[index + 1];
 
     // Reordenamiento local reactivo
-    formData.value.funciones[index] = next;
-    formData.value.funciones[index + 1] = current;
+    list[index] = next;
+    list[index + 1] = current;
 
     // Persistencia inmediata en BD si ambas filas ya están guardadas en el backend
     const unidadId = formData.value.id || selectedNode.value?.id;

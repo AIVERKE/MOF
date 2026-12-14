@@ -46,6 +46,23 @@ describe("useUnidadActions", () => {
     expect(onRefresh).toHaveBeenCalledWith({ force: true, targetNodeId: 99 });
   });
 
+  it("confirmAddItem: reenvía submittedData a saveUnidad cuando el diálogo emite un snapshot", async () => {
+    saveUnidad.mockResolvedValue({ success: true, unidadId: 99 });
+    const actions = useUnidadActions({
+      unidadesStore,
+      saveUnidad,
+      onRefresh,
+      addDialog,
+      deleteDialog,
+      selectedNode,
+    });
+
+    const snapshot = { id: 10, nombre: "Unidad Editada" };
+    const res = await actions.confirmAddItem(snapshot);
+    expect(res.success).toBe(true);
+    expect(saveUnidad).toHaveBeenCalledWith(snapshot);
+  });
+
   it("confirmAddItem: usa selectedNode.id como fallback de targetNodeId si saveUnidad no retorna unidadId", async () => {
     saveUnidad.mockResolvedValue({ success: true });
     const actions = useUnidadActions({

@@ -236,7 +236,7 @@ const { confirmAddItem, confirmDelete } = useUnidadActions({
   itemToDelete,
 });
 
-function openAddDialog(itemOrId) {
+async function openAddDialog(itemOrId) {
   let item = itemOrId;
   if (itemOrId != null && typeof itemOrId !== "object") {
     item = unidadesStore.unidades.find(
@@ -244,7 +244,7 @@ function openAddDialog(itemOrId) {
     );
   }
   selectedItem.value = item;
-  openUnitForm(item, false);
+  await openUnitForm(item, false);
   addDialog.value = true;
 }
 
