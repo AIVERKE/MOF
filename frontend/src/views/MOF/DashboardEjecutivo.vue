@@ -1302,15 +1302,15 @@ const handleExportCsv = () => {
         <v-table v-else density="compact" fixed-header height="500px" hover>
           <thead>
             <tr class="bg-indigo-lighten-5">
-              <th class="text-xxs font-weight-black px-4">CÓDIGO</th>
-              <th class="text-xxs font-weight-black">UNIDAD ADMINISTRATIVA</th>
-              <th class="text-xxs font-weight-black">SIGLA</th>
-              <th class="text-xxs font-weight-black">
+              <th scope="col" class="text-xxs font-weight-black px-4">CÓDIGO</th>
+              <th scope="col" class="text-xxs font-weight-black">UNIDAD ADMINISTRATIVA</th>
+              <th scope="col" class="text-xxs font-weight-black">SIGLA</th>
+              <th scope="col" class="text-xxs font-weight-black">
                 TIPO DE INSTANCIA
               </th>
-              <th class="text-xxs font-weight-black">NIVEL</th>
-              <th class="text-xxs font-weight-black">RELACIÓN</th>
-              <th class="text-center text-xxs font-weight-black">ESTADO</th>
+              <th scope="col" class="text-xxs font-weight-black">NIVEL</th>
+              <th scope="col" class="text-xxs font-weight-black">RELACIÓN</th>
+              <th scope="col" class="text-center text-xxs font-weight-black">ESTADO</th>
             </tr>
           </thead>
           <tbody>

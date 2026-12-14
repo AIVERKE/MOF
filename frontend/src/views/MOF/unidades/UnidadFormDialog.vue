@@ -910,15 +910,15 @@ function moverAbajo(index) {
             <v-table density="compact" fixed-header style="max-height: 280px;">
               <thead>
                 <tr class="bg-slate-100 border-b-slate">
-                  <th class="text-caption font-weight-bold px-3 border-r-slate" style="width: 40%">
+                  <th scope="col" class="text-caption font-weight-bold px-3 border-r-slate" style="width: 40%">
                     <v-icon size="14" color="primary" class="mr-1">mdi-cog-outline</v-icon>
                     Función
                   </th>
-                  <th class="text-caption font-weight-bold px-3 border-r-slate" style="width: 40%">
+                  <th scope="col" class="text-caption font-weight-bold px-3 border-r-slate" style="width: 40%">
                     <v-icon size="14" color="primary" class="mr-1">mdi-scale-balance</v-icon>
                     Base Legal
                   </th>
-                  <th class="text-caption font-weight-bold px-3 text-right" style="width: 20%">
+                  <th scope="col" class="text-caption font-weight-bold px-3 text-right" style="width: 20%">
                     Acciones
                   </th>
                 </tr>

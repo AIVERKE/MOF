@@ -115,12 +115,13 @@ function removeRow(index) {
     <v-table density="compact" class="border rounded sia-table-container">
       <thead>
         <tr class="bg-slate-50">
-          <th class="text-caption font-weight-bold text-slate-600 text-center" style="width: 48px">
+          <th scope="col" class="text-caption font-weight-bold text-slate-600 text-center" style="width: 48px">
             #
           </th>
           <th
             v-for="col in SIA_COLUMNS"
             :key="col.key"
+            scope="col"
             class="text-left text-caption font-weight-bold"
             style="min-width: 140px"
           >
@@ -129,7 +130,7 @@ function removeRow(index) {
               <span>{{ col.label }}</span>
             </div>
           </th>
-          <th v-if="!readonly" style="width: 56px"></th>
+          <th v-if="!readonly" scope="col" style="width: 56px"></th>
         </tr>
       </thead>
       <tbody>

@@ -819,11 +819,11 @@ const panels = computed(() => {
                 <v-table density="compact">
                   <thead>
                     <tr class="bg-slate-100 border-b-slate">
-                      <th class="text-xxs font-weight-black px-2 border-r-slate">
+                      <th scope="col" class="text-xxs font-weight-black px-2 border-r-slate">
                         <v-icon size="13" color="primary" class="mr-1">mdi-cog-outline</v-icon>
                         FUNCIÓN
                       </th>
-                      <th class="text-xxs font-weight-black px-2">
+                      <th scope="col" class="text-xxs font-weight-black px-2">
                         <v-icon size="13" color="primary" class="mr-1">mdi-scale-balance</v-icon>
                         BASE LEGAL
                       </th>
@@ -985,13 +985,13 @@ const panels = computed(() => {
                 <v-table density="compact" class="border rounded text-caption">
                   <thead>
                     <tr class="bg-slate-50">
-                      <th class="text-caption font-weight-bold text-slate-600 text-center" style="width: 44px">
+                      <th scope="col" class="text-caption font-weight-bold text-slate-600 text-center" style="width: 44px">
                         #
                       </th>
-                      <th class="text-left text-caption font-weight-bold text-slate-600">
+                      <th scope="col" class="text-left text-caption font-weight-bold text-slate-600">
                         Descripción
                       </th>
-                      <th class="text-center text-caption font-weight-bold text-slate-600" style="width: 100px">
+                      <th scope="col" class="text-center text-caption font-weight-bold text-slate-600" style="width: 100px">
                         Cantidad
                       </th>
                     </tr>
@@ -1109,16 +1109,16 @@ const panels = computed(() => {
                 <v-table density="compact" class="sia-details-table">
                   <thead>
                     <tr class="bg-slate-100">
-                      <th class="text-caption font-weight-bold text-center" style="width: 44px">#</th>
-                      <th class="text-center text-caption font-weight-bold text-success">
+                      <th scope="col" class="text-caption font-weight-bold text-center" style="width: 44px">#</th>
+                      <th scope="col" class="text-center text-caption font-weight-bold text-success">
                         <v-icon size="14" color="success" class="mr-1">mdi-check-circle-outline</v-icon>
                         Aprobados
                       </th>
-                      <th class="text-center text-caption font-weight-bold text-error">
+                      <th scope="col" class="text-center text-caption font-weight-bold text-error">
                         <v-icon size="14" color="error" class="mr-1">mdi-close-circle-outline</v-icon>
                         Reprobados
                       </th>
-                      <th class="text-center text-caption font-weight-bold text-primary">
+                      <th scope="col" class="text-center text-caption font-weight-bold text-primary">
                         <v-icon size="14" color="primary" class="mr-1">mdi-account-school-outline</v-icon>
                         Matriculados
                       </th>
