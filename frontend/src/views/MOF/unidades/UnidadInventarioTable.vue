@@ -134,22 +134,22 @@ defineExpose({
     <v-table density="compact" class="border rounded inventario-table-container">
       <thead>
         <tr class="bg-slate-50">
-          <th class="text-caption font-weight-bold text-slate-600 text-center" style="width: 48px">
+          <th scope="col" class="text-caption font-weight-bold text-slate-600 text-center" style="width: 48px">
             #
           </th>
-          <th class="text-left text-caption font-weight-bold text-slate-600">
+          <th scope="col" class="text-left text-caption font-weight-bold text-slate-600">
             <div class="d-flex align-center">
               <v-icon color="teal-darken-2" size="15" class="mr-1">mdi-format-list-bulleted</v-icon>
               <span>Descripción del ítem</span>
             </div>
           </th>
-          <th class="text-left text-caption font-weight-bold text-slate-600" style="width: 150px">
+          <th scope="col" class="text-left text-caption font-weight-bold text-slate-600" style="width: 150px">
             <div class="d-flex align-center">
               <v-icon color="primary" size="15" class="mr-1">mdi-counter</v-icon>
               <span>Cantidad</span>
             </div>
           </th>
-          <th v-if="!readonly" style="width: 56px"></th>
+          <th v-if="!readonly" scope="col" style="width: 56px"></th>
         </tr>
       </thead>
       <tbody>

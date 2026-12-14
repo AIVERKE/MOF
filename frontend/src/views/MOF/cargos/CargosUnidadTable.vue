@@ -281,9 +281,9 @@ onMounted(async () => {
     <v-table density="compact" class="mt-2 border rounded">
       <thead>
         <tr>
-          <th class="text-left">Cargo</th>
-          <th class="text-left" style="width: 140px">Nivel en la unidad</th>
-          <th style="width: 84px"></th>
+          <th scope="col" class="text-left">Cargo</th>
+          <th scope="col" class="text-left" style="width: 140px">Nivel en la unidad</th>
+          <th scope="col" style="width: 84px"></th>
         </tr>
       </thead>
       <tbody>
