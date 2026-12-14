@@ -26,7 +26,7 @@ function poolFromEnv(prefix: 'DB' | 'LEGACY_DB'): PoolConfig {
 
   return {
     host: process.env[hostKey] || process.env.DB_HOST || 'localhost',
-    port: parseInt(process.env[portKey] || process.env.DB_PORT || '5432', 10),
+    port: Number.parseInt(process.env[portKey] || process.env.DB_PORT || '5432', 10),
     user: process.env[userKey] || process.env.DB_USERNAME || 'postgres',
     password: process.env[passKey] || process.env.DB_PASSWORD || '',
     database:

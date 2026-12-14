@@ -635,10 +635,10 @@ export class UnidadesService {
 
       const partsA = String(a.codigo || '')
         .split('.')
-        .map((p) => parseInt(p, 10) || 0);
+        .map((p) => Number.parseInt(p, 10) || 0);
       const partsB = String(b.codigo || '')
         .split('.')
-        .map((p) => parseInt(p, 10) || 0);
+        .map((p) => Number.parseInt(p, 10) || 0);
       const maxLen = Math.max(partsA.length, partsB.length);
       for (let i = 0; i < maxLen; i++) {
         const valA = partsA[i] ?? 0;
