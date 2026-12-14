@@ -14,6 +14,9 @@ import { usePrefetchCatalogs } from "@/composables/usePrefetchCatalogs";
 import MofReportMenu from "./common/MofReportMenu.vue";
 import { exportDashboardEjecutivoPdf, exportToCsv } from "@/utils/mofReport";
 import { hints } from "@/config/hints";
+import { useSnackbar } from "@/composables/useSnackbar";
+
+const { mostrar } = useSnackbar();
 
 const theme = useTheme();
 const isDark = computed(() => theme.global.current.value.dark);
@@ -129,10 +132,12 @@ const cargarMetricasUnidad = async (unidadId) => {
       unidadMetricaDetalle.value = null;
       errorUnidadMetrica.value = true;
     }
-  } catch {
+  } catch (err) {
+    console.error("Error al cargar métricas de la unidad:", err);
     if (reqId !== metricasRequestSeq) return;
     unidadMetricaDetalle.value = null;
     errorUnidadMetrica.value = true;
+    mostrar(err?.message || "No se pudieron cargar las métricas de la unidad", "error");
   } finally {
     if (reqId === metricasRequestSeq) {
       loadingUnidadMetrica.value = false;
@@ -141,7 +146,12 @@ const cargarMetricasUnidad = async (unidadId) => {
 };
 
 watch(selectedUnidadMetricaId, (newId) => {
-  cargarMetricasUnidad(newId);
+  cargarMetricasUnidad(newId).catch((err) => {
+    console.error("Error inesperado al consultar métricas de la unidad:", err);
+    loadingUnidadMetrica.value = false;
+    errorUnidadMetrica.value = true;
+    mostrar(err?.message || "No se pudieron cargar las métricas de la unidad", "error");
+  });
 });
 
 const metricasUnidadValores = computed(() => {
@@ -263,9 +273,19 @@ const cargarDashboard = async () => {
   if (filtroTipo.value) filters.tipo = filtroTipo.value;
   if (filtroRelacion.value) filters.relacion = filtroRelacion.value;
 
-  const data = await unidadesStore.getDashboardStats(filters);
-  if (data) {
-    dashboardData.value = data;
+  try {
+    const data = await unidadesStore.getDashboardStats(filters);
+    if (data) {
+      dashboardData.value = data;
+    } else if (unidadesStore.error) {
+      mostrar(unidadesStore.error, "error");
+    }
+  } catch (err) {
+    console.error("Error al cargar los indicadores del reporte ejecutivo:", err);
+    mostrar(
+      err?.message || "No se pudieron cargar los indicadores del reporte ejecutivo",
+      "error",
+    );
   }
 };
 
@@ -273,17 +293,38 @@ watch([filtroClase, filtroNivel, filtroTipo, filtroRelacion], () => {
   if (dashboardData.value?.resumen) {
     dashboardData.value.resumen.total = unidadesFiltradas.value.length;
   }
-  cargarDashboard();
+  cargarDashboard().catch((err) => {
+    console.error("Error al actualizar los indicadores del reporte ejecutivo:", err);
+    mostrar(
+      err?.message || "No se pudieron actualizar los indicadores del reporte ejecutivo",
+      "error",
+    );
+  });
 });
 
 onMounted(async () => {
   loading.value = true;
-  await Promise.all([
-    unidadesStore.getFetchUnidades(),
-    prefetchCatalogs(),
-    cargarDashboard(),
-  ]);
-  loading.value = false;
+  try {
+    await Promise.all([
+      unidadesStore.getFetchUnidades(),
+      prefetchCatalogs(),
+      cargarDashboard(),
+    ]);
+    const fetchError =
+      unidadesStore.error ||
+      clasesStore.error ||
+      nivelesStore.error ||
+      tiposStore.error ||
+      relacionesStore.error;
+    if (fetchError) {
+      mostrar(fetchError, "error");
+    }
+  } catch (err) {
+    console.error("Error al inicializar el reporte ejecutivo:", err);
+    mostrar(err?.message || "No se pudo cargar el reporte ejecutivo", "error");
+  } finally {
+    loading.value = false;
+  }
 });
 
 // Listas para los selectores de filtros
@@ -548,8 +589,9 @@ const handleExportPdf = () => {
       resolveClaseColor,
       isColorblind: isColorblind.value,
     });
-  } catch {
-    // Silently handled in UI via loading state
+  } catch (err) {
+    console.error("Error al exportar reporte ejecutivo PDF:", err);
+    mostrar(err?.message || "No se pudo exportar el reporte PDF", "error");
   } finally {
     loadingReport.value = false;
   }
@@ -575,8 +617,9 @@ const handleExportCsv = () => {
       columns,
       rows: unidadesFiltradas.value,
     });
-  } catch {
-    // Silently handled in UI via loading state
+  } catch (err) {
+    console.error("Error al exportar reporte ejecutivo CSV:", err);
+    mostrar(err?.message || "No se pudo exportar el archivo CSV", "error");
   } finally {
     loadingReport.value = false;
   }

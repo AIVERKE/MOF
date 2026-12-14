@@ -65,6 +65,7 @@ async function load() {
     items.value = json.data || [];
     total.value = json.total ?? items.value.length;
   } catch (err) {
+    console.error("Error al cargar la auditoría:", err);
     items.value = [];
     total.value = 0;
     mostrar(err?.message || "No se pudo cargar la auditoría", "error");
@@ -73,17 +74,25 @@ async function load() {
   }
 }
 
+function handleLoadError(err) {
+  console.error("Error inesperado al cargar la auditoría:", err);
+  loading.value = false;
+  mostrar(err?.message || "No se pudo cargar la auditoría", "error");
+}
+
 function onPageChange(nextPage) {
   page.value = nextPage;
-  load();
+  load().catch(handleLoadError);
 }
 
 function buscar() {
   page.value = 1;
-  load();
+  load().catch(handleLoadError);
 }
 
-onMounted(load);
+onMounted(() => {
+  load().catch(handleLoadError);
+});
 </script>
 
 <template>

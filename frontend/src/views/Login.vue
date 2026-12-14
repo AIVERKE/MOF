@@ -87,13 +87,16 @@ async function loadPasswordPolicy() {
     if (Number.isFinite(n) && n >= 6) {
       passwordMinLength.value = n;
     }
-  } catch {
-    // Degradación: se mantiene el fallback 6
+  } catch (err) {
+    // Degradación controlada: se mantiene el fallback 6
+    console.error('Error al cargar la política de contraseñas:', err);
   }
 }
 
 onMounted(() => {
-  loadPasswordPolicy();
+  loadPasswordPolicy().catch((err) => {
+    console.error('Error inesperado al cargar la política de contraseñas:', err);
+  });
 });
 
 const handleLogin = async () => {
@@ -108,9 +111,10 @@ const handleLogin = async () => {
   try {
     await authStore.login(email.value, password.value);
     const destino = safeRedirectTarget(route.query.redirect);
-    router.push(destino || '/dashboard');
+    await router.push(destino || '/dashboard');
   } catch (err) {
-    error.value = err.message || 'Credenciales inválidas';
+    console.error('Error al iniciar sesión:', err);
+    error.value = err?.message || 'Credenciales inválidas';
   } finally {
     loading.value = false;
   }
