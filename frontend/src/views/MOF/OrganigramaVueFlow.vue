@@ -917,7 +917,7 @@ async function cambiarDependencia() {
   const targetId = String(unidadACambiar.value);
   try {
     await unidadesStore.updateNodo(targetId, {
-      parentId: parseInt(unidadDestino.value) || null,
+      parentId: Number.parseInt(unidadDestino.value, 10) || null,
       razon: razonVal,
     });
     if (!unidadesStore.error) {
@@ -945,8 +945,8 @@ function hexToRgb(hex) {
       .map((c) => c + c)
       .join("");
   }
-  const val = parseInt(str, 16);
-  if (isNaN(val)) return { r: 2, g: 132, b: 199 };
+  const val = Number.parseInt(str, 16);
+  if (Number.isNaN(val)) return { r: 2, g: 132, b: 199 };
   return {
     r: (val >> 16) & 255,
     g: (val >> 8) & 255,
@@ -1129,7 +1129,7 @@ async function exportarOrganigrama() {
       if (y + h > maxY) maxY = y + h;
     });
 
-    if (!isFinite(minX)) {
+    if (!Number.isFinite(minX)) {
       minX = 0;
       minY = 0;
       maxX = 2000;

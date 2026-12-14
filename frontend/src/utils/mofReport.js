@@ -10,7 +10,7 @@ export { getCleanSigla };
  */
 export function formatReportDate(date = new Date()) {
   const d = new Date(date);
-  if (isNaN(d.getTime())) return "";
+  if (Number.isNaN(d.getTime())) return "";
   const pad = (n) => String(n).padStart(2, "0");
   const day = pad(d.getDate());
   const month = pad(d.getMonth() + 1);
@@ -280,8 +280,8 @@ export function hexToRgb(hex, defaultRgb = [37, 99, 235]) {
     clean = clean.split("").map((c) => c + c).join("");
   }
   if (clean.length !== 6) return defaultRgb;
-  const num = parseInt(clean, 16);
-  if (isNaN(num)) return defaultRgb;
+  const num = Number.parseInt(clean, 16);
+  if (Number.isNaN(num)) return defaultRgb;
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
