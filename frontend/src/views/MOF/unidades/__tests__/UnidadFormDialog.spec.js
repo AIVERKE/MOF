@@ -455,4 +455,25 @@ describe("UnidadFormDialog.vue - inmutabilidad de props (MOF-SONAR-002)", () => 
     expect(wrapper.emitted("remove-funcion")).toBeFalsy();
     expect(parentFormData.funciones).toHaveLength(2);
   });
+
+  it("el encabezado del diálogo no usa tabindex sobre elemento no interactivo (MOF-SONAR-012)", async () => {
+    const wrapper = mount(UnidadFormDialog, {
+      props: {
+        modelValue: true,
+        formData: createSampleFormData(),
+        isEditMode: true,
+        formValid: true,
+        saving: false,
+      },
+      global: { stubs },
+    });
+    await nextTick();
+
+    const heading = wrapper.find(".unidad-dialog-title-wrapper");
+    expect(heading.exists()).toBe(true);
+    expect(heading.attributes("role")).toBe("heading");
+    expect(heading.attributes("aria-level")).toBe("2");
+    expect(heading.attributes("tabindex")).toBeUndefined();
+    expect(wrapper.findAll("[tabindex]").length).toBe(0);
+  });
 });

@@ -830,7 +830,6 @@ function moverAbajo(index) {
       >
         <div
           class="unidad-dialog-title-wrapper flex-grow-1 pr-2 min-width-0"
-          tabindex="0"
           role="heading"
           aria-level="2"
           :aria-label="dialogTitle.full"
@@ -1778,12 +1777,6 @@ function moverAbajo(index) {
 .unidad-dialog-title-wrapper {
   min-width: 0;
   cursor: default;
-}
-
-.unidad-dialog-title-wrapper:focus-visible {
-  outline: 2px solid var(--v-theme-primary, #007bff);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 .unidad-dialog-title-text {
