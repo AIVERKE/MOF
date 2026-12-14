@@ -406,5 +406,34 @@ describe("SelectAllUnidades - Batch Group Selection (S-MAU)", () => {
       expect(last).toEqual([56, 83, 70]);
       expect(new Set(last).size).toBe(last.length);
     });
+
+    it("actualiza reactivamente los ítems filtrados al cambiar props.items sin updateKey (MOF-SONAR-015)", async () => {
+      const initialItems = [
+        { id: 1, nombre: "Rectorado", sigla: "REC" },
+        { id: 2, nombre: "Vicerrectorado", sigla: "VIC" },
+      ];
+      const wrapper = mount(SelectAllUnidades, {
+        props: {
+          modelValue: [],
+          type: "autocomplete",
+          items: initialItems,
+          excludeId: 1,
+        },
+        global: { stubs },
+      });
+
+      expect(wrapper.findAll(".item-wrapper")).toHaveLength(1);
+      expect(wrapper.text()).toContain("Vicerrectorado");
+
+      await wrapper.setProps({
+        items: [
+          ...initialItems,
+          { id: 3, nombre: "Secretaría General", sigla: "SG" },
+        ],
+      });
+
+      expect(wrapper.findAll(".item-wrapper")).toHaveLength(2);
+      expect(wrapper.text()).toContain("Secretaría General");
+    });
   });
 });
