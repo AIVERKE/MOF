@@ -1,4 +1,16 @@
+import { isRef } from "vue";
 import { useSnackbar } from "@/composables/useSnackbar";
+
+/**
+ * Cierra de forma segura un diálogo controlado por un ref booleano de Vue.
+ *
+ * @param {import('vue').Ref<boolean>|null|undefined} dialogRef
+ */
+function closeDialog(dialogRef) {
+  if (isRef(dialogRef)) {
+    dialogRef.value = false;
+  }
+}
 
 /**
  * Encapsula los handlers CRUD repetidos (confirmAddItem y confirmDelete)
@@ -8,8 +20,8 @@ import { useSnackbar } from "@/composables/useSnackbar";
  * @param {object} options.unidadesStore - Store de unidades
  * @param {Function} options.saveUnidad - Función de guardado proveniente de useUnidadForm
  * @param {Function} [options.onRefresh] - Callback de refresco (ej: refreshChart o getFetchUnidades)
- * @param {import('vue').Ref<boolean>} options.addDialog - Ref del diálogo de creación/edición
- * @param {import('vue').Ref<boolean>} options.deleteDialog - Ref del diálogo de eliminación
+ * @param {import('vue').Ref<boolean>} [options.addDialog] - Ref del diálogo de creación/edición
+ * @param {import('vue').Ref<boolean>} [options.deleteDialog] - Ref del diálogo de eliminación
  * @param {import('vue').Ref<object>} [options.selectedNode] - Ref de la unidad seleccionada para borrar
  * @param {import('vue').Ref<object>} [options.itemToDelete] - Ref alternativo de la unidad a borrar
  */
@@ -27,12 +39,12 @@ export function useUnidadActions({
   async function confirmAddItem(submittedData = null) {
     mostrar("Procesando...", "info");
     const result =
-      submittedData !== null && submittedData !== undefined
-        ? await saveUnidad(submittedData)
-        : await saveUnidad();
+      submittedData === null
+        ? await saveUnidad()
+        : await saveUnidad(submittedData);
     if (result?.busy) return result;
     if (result?.success) {
-      if (addDialog) addDialog.value = false;
+      closeDialog(addDialog);
       mostrar("¡Operación realizada con éxito!", "success");
       const targetNodeId = result?.unidadId || selectedNode?.value?.id || null;
       if (typeof onRefresh === "function") {
@@ -62,7 +74,7 @@ export function useUnidadActions({
 
     if (hasChildren) {
       mostrar("No se puede eliminar: tiene unidades dependientes.", "error");
-      if (deleteDialog) deleteDialog.value = false;
+      closeDialog(deleteDialog);
       return;
     }
 
@@ -74,7 +86,7 @@ export function useUnidadActions({
     }
 
     if (!unidadesStore?.error) {
-      if (deleteDialog) deleteDialog.value = false;
+      closeDialog(deleteDialog);
       mostrar("¡Unidad eliminada!", "success");
       let parentId = null;
       if (node.parent) {
@@ -87,7 +99,7 @@ export function useUnidadActions({
       }
     } else {
       mostrar("Error: " + unidadesStore.error, "error");
-      if (deleteDialog) deleteDialog.value = false;
+      closeDialog(deleteDialog);
     }
   }
 

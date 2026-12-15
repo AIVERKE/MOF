@@ -176,4 +176,40 @@ describe("useUnidadActions", () => {
     await actions.confirmDelete();
     expect(unidadesStore.getFetchUnidades).toHaveBeenCalledWith({ force: true });
   });
+
+  it("confirmDelete: cierra deleteDialog si el backend devuelve error al eliminar", async () => {
+    selectedNode.value = { id: 20, nombre: "Nodo Hoja" };
+    unidadesStore.error = "Error de servidor";
+
+    const actions = useUnidadActions({
+      unidadesStore,
+      saveUnidad,
+      onRefresh,
+      addDialog,
+      deleteDialog,
+      selectedNode,
+    });
+
+    await actions.confirmDelete();
+    expect(deleteDialog.value).toBe(false);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it("tolera refs de diálogo omitidos (undefined/null) sin lanzar error en confirmAddItem y confirmDelete", async () => {
+    const itemToDelete = ref({ id: 20, nombre: "Nodo Hoja" });
+    const actions = useUnidadActions({
+      unidadesStore,
+      saveUnidad,
+      onRefresh,
+      addDialog: undefined,
+      deleteDialog: null,
+      itemToDelete,
+    });
+
+    const addRes = await actions.confirmAddItem();
+    expect(addRes.success).toBe(true);
+
+    await expect(actions.confirmDelete()).resolves.toBeUndefined();
+    expect(unidadesStore.deleteUnidad).toHaveBeenCalledWith(20);
+  });
 });
