@@ -1479,7 +1479,7 @@ async function exportarOrganigrama() {
       if (isGhost) {
         pdf.saveGraphicsState();
         const ghostOpacity = isFilterFaded ? 0.3 : 0.45;
-        pdf.setGState(new pdf.GState({ opacity: ghostOpacity }));
+        pdf.setGState(pdf.GState({ opacity: ghostOpacity }));
       }
 
       // 1. Fondo de la tarjeta
