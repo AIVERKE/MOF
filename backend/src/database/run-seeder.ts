@@ -41,4 +41,7 @@ async function run() {
   }
 }
 
-run();
+run().catch((error: unknown) => {
+  console.error('Error inesperado al ejecutar el seed:', error);
+  process.exit(1);
+});

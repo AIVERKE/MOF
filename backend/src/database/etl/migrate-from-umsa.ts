@@ -187,4 +187,7 @@ async function main(): Promise<void> {
   }
 }
 
-main();
+main().catch((error: unknown) => {
+  console.error('Error inesperado en el ETL:', error);
+  process.exit(1);
+});

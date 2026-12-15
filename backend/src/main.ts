@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import {
   BadRequestException,
+  Logger,
   ValidationPipe,
   ValidationError,
 } from '@nestjs/common';
@@ -81,4 +82,10 @@ async function bootstrap() {
 
   await app.listen(process.env.PORT ?? 3000);
 }
-bootstrap();
+bootstrap().catch((err: unknown) => {
+  new Logger('Bootstrap').error(
+    'Fallo al iniciar la aplicación',
+    err instanceof Error ? err.stack : String(err),
+  );
+  process.exit(1);
+});
