@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, watch, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useAllUnidadesMofStore } from '../../../stores/unidades_mof';
 import { useAllClasesMofStore } from '../../../stores/clases_mof';
 
@@ -51,7 +51,6 @@ const emit = defineEmits(['update:modelValue', 'update:customTexts']);
 
 const undadesAllUnidadesStore = useAllUnidadesMofStore();
 const clasesStore = useAllClasesMofStore();
-const updateKey = ref(0);
 const search = ref('');
 
 onMounted(async () => {
@@ -63,13 +62,7 @@ onMounted(async () => {
     }
 });
 
-// Fuerza re-render cuando props.items cambia
-watch(() => props.items, () => {
-    updateKey.value++;
-});
-
 const filteredUnidades = computed(() => {
-    updateKey.value; // Hacer que dependa del watcher
     const list = props.items || undadesAllUnidadesStore.unidades;
     if (props.excludeId != null && props.excludeId !== '') {
         return list.filter(u => String(u.id) !== String(props.excludeId));
