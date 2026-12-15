@@ -23,6 +23,7 @@ import { CatalogoNivel } from '../catalogos/entities/catalogo-nivel.entity';
 import { CatalogoRelacion } from '../catalogos/entities/catalogo-relacion.entity';
 import { TipoUnidad } from '../catalogos/entities/tipo-unidad.entity';
 import { MofConfig } from './entities/mof-config.entity';
+import { MofVersion } from '../versiones/entities/mof-version.entity';
 
 @Module({
   imports: [
@@ -46,6 +47,8 @@ import { MofConfig } from './entities/mof-config.entity';
       CatalogoRelacion,
       TipoUnidad,
       MofConfig,
+      // Solo lectura: el PDF muestra la versión vigente en el encabezado.
+      MofVersion,
     ]),
   ],
   controllers: [MofUnidadesController],

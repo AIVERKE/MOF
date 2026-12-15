@@ -656,6 +656,31 @@ export class UnidadesService {
     }));
   }
 
+  /**
+   * Estado completo del MOF para congelarlo en una versión: la lista (lo que
+   * dibuja el organigrama) y el detalle de cada unidad, con las mismas formas
+   * que `lista()` y `findById()`. Las unidades borradas no entran.
+   *
+   * Se arma unidad por unidad con `mapDetail`, así una versión guarda
+   * exactamente lo que la API mostraba al aprobarla. Es caro (varias consultas
+   * por unidad), pero solo se usa al aprobar versiones o previsualizar cambios.
+   */
+  async estadoParaVersion(): Promise<{
+    organigrama: Record<string, unknown>[];
+    fichas: Record<string, Record<string, unknown>>;
+  }> {
+    const organigrama = await this.lista();
+    const rows = await this.unidadRepo.find({
+      relations: ['tipo', 'nivel', 'relacion', 'tipoUnidad', 'parent'],
+      order: { id: 'ASC' },
+    });
+    const fichas: Record<string, Record<string, unknown>> = {};
+    for (const u of rows) {
+      fichas[String(u.id)] = await this.mapDetail(u);
+    }
+    return { organigrama, fichas };
+  }
+
   async findById(id: number) {
     const u = await this.unidadRepo.findOne({
       where: { id: String(id) },
