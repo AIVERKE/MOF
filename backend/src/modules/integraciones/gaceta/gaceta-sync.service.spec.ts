@@ -8,6 +8,7 @@ import {
   GACETA_BARRIDO,
   GacetaSyncService,
   resolveGacetaPollMs,
+  sinBarrasFinales,
 } from './gaceta-sync.service';
 
 jest.mock('axios');
@@ -327,5 +328,22 @@ describe('resolveGacetaPollMs', () => {
     ['120000', 120_000],
   ])('%p -> %p', (raw, esperado) => {
     expect(resolveGacetaPollMs(raw)).toBe(esperado);
+  });
+});
+
+describe('sinBarrasFinales', () => {
+  it.each([
+    ['http://gaceta.local/api///', 'http://gaceta.local/api'],
+    ['http://gaceta.local/api', 'http://gaceta.local/api'],
+    ['///', ''],
+    ['', ''],
+  ])('%p -> %p', (url, esperado) => {
+    expect(sinBarrasFinales(url)).toBe(esperado);
+  });
+
+  it('procesa muchas barras seguidas en tiempo lineal', () => {
+    const inicio = performance.now();
+    sinBarrasFinales('/'.repeat(50_000) + 'x');
+    expect(performance.now() - inicio).toBeLessThan(500);
   });
 });

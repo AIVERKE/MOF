@@ -172,6 +172,50 @@ describe('unidad-pdf-texto', () => {
     });
   });
 
+  describe('paréntesis anidados o sin cerrar', () => {
+    it('tituloEs conserva la sigla del paréntesis interno', () => {
+      expect(tituloEs('((IBBA)')).toBe('((IBBA)');
+      expect(tituloEs('CENTRO (IBBA')).toBe('Centro (Ibba');
+    });
+
+    it('tipoUnidadMof quita la aclaración y los espacios previos', () => {
+      expect(tipoUnidadMof('SUSTANTIVO  (ACADÉMICO)  (X)')).toBe('Sustantivo');
+      expect(tipoUnidadMof('Sustantivo (Académico')).toBe(
+        'Sustantivo (Académico',
+      );
+    });
+  });
+
+  describe('entradas adversas (ReDoS, typescript:S8786)', () => {
+    const N = 50_000;
+    const LIMITE_MS = 500;
+    const rapido = (fn: () => unknown) => {
+      const inicio = performance.now();
+      fn();
+      return performance.now() - inicio;
+    };
+
+    it.each<[string, () => unknown]>([
+      [
+        'facultadDesdeNombre sin delimitador',
+        () => facultadDesdeNombre(`FACULTAD DE X${' '.repeat(N)}\nY`),
+      ],
+      [
+        'nombreCorto con FACULTAD DE sin guion',
+        () => nombreCorto(`FACULTAD DE X${' '.repeat(N)}Y`),
+      ],
+      ['tituloEs con "(" sin cerrar', () => tituloEs('('.repeat(N))],
+      ['tipoUnidadMof con espacios', () => tipoUnidadMof(`${' '.repeat(N)}A`)],
+      [
+        'nombresUnidadesMof con guiones repetidos',
+        () =>
+          nombresUnidadesMof([`AB-${' -'.repeat(N)}`, `AB-${' -'.repeat(N)}`]),
+      ],
+    ])('%s termina en tiempo lineal', (_nombre, fn) => {
+      expect(rapido(fn)).toBeLessThan(LIMITE_MS);
+    });
+  });
+
   it('nombreUnidadMof combina ambas reglas', () => {
     expect(
       nombreUnidadMof('FMENTM - DEC - UNIDAD DE ADMINISTRACIÓN DESCONCENTRADA'),

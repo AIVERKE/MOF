@@ -52,10 +52,7 @@ export class GacetaSyncService implements OnModuleInit, OnModuleDestroy {
     private readonly auditoria: AuditoriaService,
     private readonly scheduler: SchedulerRegistry,
   ) {
-    this.url = (this.config.get<string>('GACETA_URL') ?? '').replace(
-      /\/+$/,
-      '',
-    );
+    this.url = sinBarrasFinales(this.config.get<string>('GACETA_URL') ?? '');
     this.token = this.config.get<string>('GACETA_ADMIN_TOKEN') ?? '';
     this.timeout = enteroPositivo(
       this.config.get<string>('GACETA_TIMEOUT_MS'),
@@ -217,6 +214,16 @@ function enteroPositivo(
   if (!/^\d+$/.test(valor)) return porDefecto;
   const n = Number(valor);
   return n > 0 ? n : porDefecto;
+}
+
+/**
+ * URL sin las "/" finales. Recorre el texto en vez de usar `/\/+$/`, que tiene
+ * backtracking cuadrático ante muchas barras seguidas de otro carácter.
+ */
+export function sinBarrasFinales(url: string): string {
+  let fin = url.length;
+  while (fin > 0 && url[fin - 1] === '/') fin--;
+  return url.slice(0, fin);
 }
 
 function mensaje(e: unknown): string {

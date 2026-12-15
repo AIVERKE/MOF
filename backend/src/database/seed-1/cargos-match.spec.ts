@@ -4,6 +4,7 @@ import {
   dedupeRows,
   normalizeCargoName,
   pickBestMatch,
+  slugCargo,
   CargoDatasetRow,
 } from './cargos-match';
 
@@ -16,6 +17,19 @@ describe('cargos-match', () => {
       expect(normalizeCargoName('SECRETARIO/A ACADÉMICO')).toBe(
         'SECRETARIO A ACADEMICO',
       );
+    });
+  });
+
+  describe('slugCargo', () => {
+    it('builds a dash slug without leading or trailing dashes', () => {
+      expect(slugCargo(' / JEFE DE DIVISIÓN. ')).toBe('JEFE-DE-DIVISION');
+      expect(slugCargo('---')).toBe('');
+    });
+
+    it('handles long adversarial input in linear time', () => {
+      const inicio = performance.now();
+      slugCargo('A' + '-'.repeat(50_000) + 'A');
+      expect(performance.now() - inicio).toBeLessThan(500);
     });
   });
 
