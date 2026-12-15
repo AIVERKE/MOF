@@ -1,0 +1,67 @@
+{
+	"nodes":[
+		{"id":"grp-gobernanza","type":"group","label":"1. CÓMO FUNCIONA EL ACCESO","x":0,"y":0,"width":500,"height":1120,"color":"5"},
+		{"id":"grp-migracion","type":"group","label":"MAPEO DESDE EL MOF ACTUAL","x":0,"y":1280,"width":500,"height":520},
+		{"id":"grp-roles","type":"group","label":"2. LOS 6 ROLES DEL SISTEMA","x":680,"y":0,"width":520,"height":1800,"color":"6"},
+		{"id":"grp-temporal","type":"group","label":"3. CONTROL TEMPORAL (CALENDARIO Y EXCEPCIONES)","x":1380,"y":0,"width":2180,"height":400,"color":"3"},
+		{"id":"grp-flujo","type":"group","label":"4. FLUJO DE CAMBIO (2 NIVELES DIDO + HCU)","x":1380,"y":560,"width":2180,"height":680,"color":"2"},
+		{"id":"grp-publicacion","type":"group","label":"5. ORGANIGRAMA OFICIAL, ALCANCE E INTEGRACIONES","x":1380,"y":1400,"width":2180,"height":400,"color":"4"},
+		{"id":"grp-transversal","type":"group","label":"6. CAPAS TRANSVERSALES","x":0,"y":1960,"width":3560,"height":300},
+
+		{"id":"regla-acceso","type":"text","text":"### REGLA DE ACCESO\n\n**Rol** + **Alcance** + **Vigencia** + **Ventana**\n\n• Multi-rol permitido por usuario\n• Vigencia con fecha y respaldo\n• **Segregación:** `autor ≠ revisor ≠ publicador`","x":50,"y":80,"width":400,"height":250,"color":"5"},
+		{"id":"alcances","type":"text","text":"### ALCANCE *(Solo ve lo suyo)*\n\n• **Institucional:** todo *(Rectora, DIDO)*\n• **Subárbol:** unidad + hijas *(Decano → Facultad)*\n• **Unidad propia:** solo su unidad *(Formulador)*\n• **Lista asignada:** unidades puntuales\n\n*Filtra organigrama, reportes, PDF e historial.*","x":50,"y":400,"width":400,"height":320,"color":"5"},
+		{"id":"reglas-clave","type":"text","text":"### REGLAS CLAVE\n\n• Nunca se edita el organigrama en caliente\n• Máx. **1 expediente activo** por unidad\n• Permisos atómicos en BD *(sin cargos fijos)*\n• Al rotar un jefe, se revoca su vigencia","x":50,"y":790,"width":400,"height":260,"color":"1"},
+
+		{"id":"mapeo-actual","type":"text","text":"### DESDE EL MOF ACTUAL\n\n• `ADMIN` → **Super Admin**\n• `USER` → **Consultor** *(con alcance)*\n• `OPERADOR` → se divide en:\n  - **Formulador** *(su unidad)*\n  - **Elaborador DIDO** *(estructura y catálogos)*\n  - **Revisor DIDO** *(Nivel 1)*\n  - **Jefatura DIDO** *(Nivel 2)*","x":50,"y":1360,"width":400,"height":380},
+
+		{"id":"rol-super-admin","type":"text","text":"### 1. SUPER ADMIN\n*Seguridad y técnica · Institucional*\n\n• Usuarios, roles, alcances y vigencias\n• Parámetros (`mof_config`) y auditoría\n✕ No formula ni aprueba el organigrama","x":730,"y":80,"width":420,"height":220,"color":"6"},
+		{"id":"rol-formulador","type":"text","text":"### 2. FORMULADOR DE UNIDAD\n*Jefe formal · Indelegable · Su unidad*\n\n• Edita ficha S-MAU, funciones, inventarios, SIA, programas y cargos **de su unidad**\n• Envía expediente, subsana y pide excepciones\n✕ No cambia jerarquía ni otras unidades","x":730,"y":355,"width":420,"height":240,"color":"1"},
+		{"id":"rol-elaborador","type":"text","text":"### 3. ELABORADOR DIDO\n*Operativo institucional · Planificación*\n\n• Propone cambios estructurales *(altas, bajas, `parent_id`)*\n• Apoya unidades sin Formulador\n• Mantiene catálogos normativos MOF\n✕ No aprueba ni publica cambios","x":730,"y":650,"width":420,"height":240,"color":"1"},
+		{"id":"rol-revisor","type":"text","text":"### 4. REVISOR TÉCNICO DIDO *(Nivel 1)*\n*Validador normativo · Institucional*\n\n• Revisa expedientes y vínculos cruzados\n• Dictamina: **Observa**, **Rechaza** o **Aprueba técn.**\n✕ No edita propuestas ni revisa propias","x":730,"y":945,"width":420,"height":220,"color":"2"},
+		{"id":"rol-jefatura","type":"text","text":"### 5. JEFATURA DIDO *(Nivel 2)*\n*Gobierno y publicación · Institucional*\n\n• Abre/cierra **Calendario** y decide **Excepciones**\n• Registra **Resolución HCU** y **Publica versión oficial**\n✕ No edita ni publica expedientes propios","x":730,"y":1220,"width":420,"height":230,"color":"2"},
+		{"id":"rol-consultor","type":"text","text":"### 6. CONSULTOR *(Solo Lectura)*\n*Rectora (Todo) · Decano (Facultad) · Otros (Asignado)*\n\n• Ve organigrama, fichas, PDF, dashboards e historial **solo desde su alcance**\n✕ No crea, edita ni aprueba nada","x":730,"y":1505,"width":420,"height":230,"color":"6"},
+
+		{"id":"calendario","type":"text","text":"### CALENDARIO DE EDICIÓN\n*Gestionado por Jefatura DIDO*\n\n• Define fechas de apertura y cierre\n• Unidades habilitadas y tipos de cambio permitidos\n• Estado visible: *Próximo / Abierto / Cerrado*","x":1430,"y":80,"width":640,"height":260,"color":"4"},
+		{"id":"excepcion","type":"text","text":"### HABILITACIÓN EXCEPCIONAL\n*Cuando el calendario está cerrado*\n\n• Formulador solicita *(motivo, plazo y respaldo)*\n• **Jefatura DIDO** rechaza o abre ventana acotada\n• Al vencer el plazo, se bloquea automáticamente","x":2150,"y":80,"width":640,"height":260,"color":"3"},
+		{"id":"subsanacion","type":"text","text":"### VENTANA DE SUBSANACIÓN\n*Cuando un expediente vuelve Observado*\n\n• Si el calendario cerró, la observación abre un plazo corto solo para corregir ese expediente\n• Si vence sin respuesta, caduca o requiere excepción","x":2870,"y":80,"width":640,"height":260,"color":"3"},
+
+		{"id":"expediente","type":"text","text":"### EXPEDIENTE DE CAMBIO\n*Separado del organigrama oficial*\n\n• Unidad, versión base y tipo *(contenido / estructural)*\n• Ficha S-MAU, cargos o estructura + respaldo\n\n**Estados:**\n`Borrador` → `Enviado` → `Revisión`\n→ `Observado` | `Rechazado` | `Aprobado Técn.`\n→ `(HCU)` → `Publicado`","x":1430,"y":650,"width":460,"height":360,"color":"1"},
+		{"id":"revision-n1","type":"text","text":"### REVISIÓN TÉCNICA *(Nivel 1)*\n*Revisor DIDO*\n\n• Revisa bajo norma MOF y vínculos cruzados\n• **Observado** → vuelve al autor\n• **Rechazado** → cierra sin cambios\n• **Aprobado Técn.** → pasa a Nivel 2 / HCU","x":1990,"y":650,"width":460,"height":320,"color":"2"},
+		{"id":"pendiente-hcu","type":"text","text":"### PENDIENTE RESOLUCIÓN HCU\n*Cambios estructurales / MOF formal*\n\n• Expediente congelado esperando aval HCU\n• Jefatura DIDO registra N° de Resolución y PDF","x":2550,"y":620,"width":430,"height":240,"color":"1"},
+		{"id":"publicacion-n2","type":"text","text":"### PUBLICACIÓN OFICIAL *(Nivel 2)*\n*Jefatura DIDO*\n\n• Con Resolución HCU *(formal/estructural)*\n  o aval DIDO *(operativo menor)*\n• Verifica versión base sin conflictos\n• Ejecuta publicación atómica","x":3070,"y":760,"width":440,"height":320,"color":"4"},
+
+		{"id":"consulta-alcance","type":"text","text":"### CONSULTA FILTRADA POR ALCANCE\n\n• **Rectora / DIDO:** todo el organigrama\n• **Decano:** solo su Facultad y dependientes\n• **Formulador / otros:** solo sus unidades asignadas\n\n*Filtro aplicado en API y pantallas.*","x":1430,"y":1480,"width":640,"height":260,"color":"5"},
+		{"id":"organigrama-oficial","type":"text","text":"### ORGANIGRAMA OFICIAL VERSIONADO\n\n• Solo cambia tras Publicación de Jefatura DIDO\n• Conserva versiones históricas inmutables\n• Llena **Versión** y **Resolución HCU** en el PDF oficial","x":2150,"y":1480,"width":640,"height":260,"color":"4"},
+		{"id":"integraciones","type":"text","text":"### INTEGRACIONES *(Solo versión oficial)*\n\n• **Gaceta IA:** sincroniza solo al publicar versión oficial\n• **MPP (`X-Api-Key`):** lee unidades, cargos y PDFs vigentes\n\n*Borradores y trámites jamás se propagan.*","x":2870,"y":1480,"width":640,"height":260,"color":"4"},
+
+		{"id":"auditoria","type":"text","text":"### AUDITORÍA INMUTABLE *(Transversal a todo el sistema)*\n\nRegistra en cada acción: **usuario (`id_usuario`) · rol efectivo · unidad · antes/después · fecha · motivo/respaldo**.\nCubre usuarios, roles, `mof_config`, catálogos, calendario, excepciones, expedientes, dictámenes, HCU y publicaciones. *(Solo Super Admin y DIDO en backend).*","x":50,"y":2030,"width":1680,"height":180,"color":"6"},
+		{"id":"notificaciones","type":"text","text":"### NOTIFICACIONES *(Separada de Auditoría)*\n\n• **Calendario abierto/cerrado** → Formuladores y Jefaturas  |  • **Expediente enviado** → Revisor DIDO  |  • **Observado / Rechazado** → Autor y Jefatura\n• **Aprobado técn. / Pendiente HCU** → Jefatura DIDO y Autor  |  • **Excepción** → Jefatura DIDO ↔ Formulador  |  • **Publicado** → Unidad y Consultores del alcance","x":1830,"y":2030,"width":1680,"height":180,"color":"5"}
+	],
+	"edges":[
+		{"id":"e-regla-roles","fromNode":"regla-acceso","fromSide":"right","toNode":"grp-roles","toSide":"left","color":"5","label":"define permisos"},
+		{"id":"e-cal-formulador","fromNode":"calendario","fromSide":"left","toNode":"rol-formulador","toSide":"right","color":"4","label":"habilita edición"},
+		{"id":"e-form-exp","fromNode":"rol-formulador","fromSide":"right","toNode":"expediente","toSide":"left","color":"1","label":"contenido unidad"},
+		{"id":"e-elab-exp","fromNode":"rol-elaborador","fromSide":"right","toNode":"expediente","toSide":"left","color":"1","label":"estructura / apoyo"},
+		{"id":"e-rev-n1","fromNode":"rol-revisor","fromSide":"right","toNode":"revision-n1","toSide":"bottom","color":"2","label":"Nivel 1"},
+		{"id":"e-jef-n2","fromNode":"rol-jefatura","fromSide":"right","toNode":"publicacion-n2","toSide":"bottom","color":"4","label":"Nivel 2 (y calendario/excepciones)"},
+		{"id":"e-cons-alcance","fromNode":"rol-consultor","fromSide":"right","toNode":"consulta-alcance","toSide":"left","color":"5","label":"solo lectura"},
+
+		{"id":"e-cal-exc","fromNode":"calendario","fromSide":"right","toNode":"excepcion","toSide":"left","color":"3","label":"si está cerrado"},
+		{"id":"e-exc-cal","fromNode":"excepcion","fromSide":"top","toNode":"calendario","toSide":"top","color":"3","label":"ventana aprobada"},
+		{"id":"e-cal-exp","fromNode":"calendario","fromSide":"bottom","toNode":"expediente","toSide":"top","color":"4","label":"periodo abierto"},
+		{"id":"e-sub-exp","fromNode":"subsanacion","fromSide":"bottom","toNode":"expediente","toSide":"top","color":"3","label":"plazo corrección"},
+
+		{"id":"e-exp-rev","fromNode":"expediente","fromSide":"right","toNode":"revision-n1","toSide":"left","color":"2","label":"enviado"},
+		{"id":"e-rev-obs","fromNode":"revision-n1","fromSide":"bottom","toNode":"expediente","toSide":"bottom","color":"3","label":"observado"},
+		{"id":"e-rev-hcu","fromNode":"revision-n1","fromSide":"right","toNode":"pendiente-hcu","toSide":"left","color":"1","label":"requiere HCU"},
+		{"id":"e-rev-op","fromNode":"revision-n1","fromSide":"right","toNode":"publicacion-n2","toSide":"left","color":"4","label":"operativo menor"},
+		{"id":"e-hcu-pub","fromNode":"pendiente-hcu","fromSide":"right","toNode":"publicacion-n2","toSide":"top","color":"1","label":"con Resolución HCU"},
+
+		{"id":"e-pub-of","fromNode":"publicacion-n2","fromSide":"bottom","toNode":"organigrama-oficial","toSide":"top","color":"4","label":"publica versión"},
+		{"id":"e-of-alc","fromNode":"organigrama-oficial","fromSide":"left","toNode":"consulta-alcance","toSide":"right","color":"5","label":"filtra alcance"},
+		{"id":"e-of-int","fromNode":"organigrama-oficial","fromSide":"right","toNode":"integraciones","toSide":"left","color":"4","label":"solo oficial"},
+
+		{"id":"e-roles-aud","fromNode":"grp-roles","fromSide":"bottom","toNode":"auditoria","toSide":"top","color":"6","label":"toda acción"},
+		{"id":"e-of-not","fromNode":"organigrama-oficial","fromSide":"bottom","toNode":"notificaciones","toSide":"top","color":"5","label":"avisos"}
+	]
+}
