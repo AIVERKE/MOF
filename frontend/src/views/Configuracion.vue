@@ -531,6 +531,7 @@ onMounted(async () => {
                     :value="color"
                     :disabled="!isAdmin"
                     :title="color"
+                    aria-label="Color de la paleta institucional"
                     @input="updatePaletteColor(rowIdx, colIdx, $event.target.value)"
                   />
                 </div>
@@ -581,6 +582,7 @@ onMounted(async () => {
                         :value="color"
                         :disabled="!isAdmin"
                         :title="`Color ${idx + 1}: ${color}`"
+                        aria-label="Color de nodo del organigrama"
                         @input="updatePaletaNodosColor(idx, $event.target.value)"
                       />
                       <v-btn
