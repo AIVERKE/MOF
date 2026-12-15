@@ -1,4 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import type { Repository } from 'typeorm';
+import { MofVersion } from '../versiones/entities/mof-version.entity';
 import { existsSync } from 'fs';
 import { createRequire } from 'module';
 import { join } from 'path';
@@ -46,7 +49,15 @@ export type UnidadPdfDetail = {
   /** Textos libres de coordinación interna; van antes que las unidades vinculadas. */
   coordinacionesInternas?: { descripcion?: string | null }[];
   relacionesExternas?: { descripcion?: string | null }[];
+  /**
+   * Versión del MOF para la celda derecha del encabezado. `undefined`: se
+   * busca la vigente; `null`: sin versión (quedan los textos de plantilla).
+   */
+  versionMof?: VersionMofPdf | null;
 };
+
+/** Datos de la versión aprobada que van en el encabezado del PDF. */
+export type VersionMofPdf = { numero: string; resolucionHcu: string };
 
 /*
  * Todas las medidas salen de `FORMATO MOF.pdf` (Word 2016), en puntos y con
@@ -98,6 +109,9 @@ const WIDTH = {
   coordinacionInterna: 227.2,
   firma: 241.7,
 };
+
+/** Letra mínima de la resolución HCU y la versión antes de cortar con "…". */
+const HEADER_VALUE_MIN_SIZE = 5;
 
 /** Encabezado: borde doble, alto mínimo, división de la celda derecha y margen del título. */
 const HEADER = { minHeight: 55.6, split: 36, double: 1, padX: 5.4 };
@@ -292,6 +306,8 @@ type Doc = PDFKit.PDFDocument;
 
 @Injectable()
 export class UnidadPdfService {
+  private readonly log = new Logger(UnidadPdfService.name);
+
   /** Nombres de fuente para `doc.font()`; `narrowScale` angosta la Bold si no hay Narrow. */
   private readonly fonts: Record<FontFace, string> & { narrowScale: number };
 
@@ -300,7 +316,11 @@ export class UnidadPdfService {
 
   private readonly hasGlyph: ((codePoint: number) => boolean) | null;
 
-  constructor() {
+  constructor(
+    @Optional()
+    @InjectRepository(MofVersion)
+    private readonly versionRepo?: Repository<MofVersion>,
+  ) {
     const files = this.resolveFontFiles();
     const hasGlyph = files.regular
       ? this.loadGlyphChecker(files.regular)
@@ -334,9 +354,13 @@ export class UnidadPdfService {
     this.hasGlyph = hasGlyph;
   }
 
-  buildUnidadPdf(detail: UnidadPdfDetail): Promise<Buffer> {
+  async buildUnidadPdf(detail: UnidadPdfDetail): Promise<Buffer> {
     const logoPath = this.resolveLogoPath();
     const nombre = this.clean(nombreUnidadMof(detail.nombre)) || '-';
+    const version =
+      detail.versionMof !== undefined
+        ? detail.versionMof
+        : await this.versionVigente();
 
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({
@@ -356,7 +380,7 @@ export class UnidadPdfService {
       doc.on('error', reject);
 
       try {
-        this.render(doc, detail, nombre, logoPath);
+        this.render(doc, detail, nombre, logoPath, version);
         doc.end();
       } catch (e) {
         reject(e instanceof Error ? e : new Error(String(e)));
@@ -364,11 +388,34 @@ export class UnidadPdfService {
     });
   }
 
+  /**
+   * Versión vigente del MOF, o `null` si no hay ninguna. Si la consulta falla
+   * el PDF sale igual, con los textos de plantilla: una métrica de encabezado
+   * no puede impedir la descarga.
+   */
+  private async versionVigente(): Promise<VersionMofPdf | null> {
+    if (!this.versionRepo) return null;
+    try {
+      const v = await this.versionRepo.findOne({
+        where: { estado: 'VIGENTE' },
+      });
+      return v ? { numero: v.numero, resolucionHcu: v.resolucionHcu } : null;
+    } catch (e) {
+      this.log.warn(
+        `no se pudo leer la versión vigente del MOF: ${
+          e instanceof Error ? e.message : String(e)
+        }`,
+      );
+      return null;
+    }
+  }
+
   private render(
     doc: Doc,
     detail: UnidadPdfDetail,
     nombre: string,
     logoPath: string | null,
+    version: VersionMofPdf | null,
   ) {
     const x = PAGE_MARGINS.left;
     const w = doc.page.width - PAGE_MARGINS.left - PAGE_MARGINS.right;
@@ -377,7 +424,15 @@ export class UnidadPdfService {
     const facultad =
       this.clean(detail.facultad).toLocaleUpperCase('es') ||
       ADMINISTRACION_CENTRAL;
-    let y = this.drawHeader(doc, x, FIRST_PAGE_TOP, w, facultad, logoPath);
+    let y = this.drawHeader(
+      doc,
+      x,
+      FIRST_PAGE_TOP,
+      w,
+      facultad,
+      logoPath,
+      version,
+    );
 
     // —— A. Unidad organizacional | B. Código ——
     const aW = w - WIDTH.codigo;
@@ -596,6 +651,7 @@ export class UnidadPdfService {
     w: number,
     facultad: string,
     logoPath: string | null,
+    version: VersionMofPdf | null = null,
   ): number {
     const logoW = WIDTH.logo;
     const rightW = WIDTH.codigo;
@@ -669,13 +725,49 @@ export class UnidadPdfService {
       const th = doc.heightOfString(text, opts);
       doc.text(text, cellX + PAD_X, top + (bottom - top - th) / 2, opts);
     };
-    placeholder(
-      'RESOLUCIÓN HCU\nQUE APRUEBA EL MOF',
-      FONT_SIZE.resolucion,
-      y + d,
-      splitY - d / 2,
-    );
-    placeholder('Versión', FONT_SIZE.version, splitY + d / 2, y + h - d);
+    // Con versión aprobada: sus datos en negro; si el texto no entra, se
+    // achica la letra hasta HEADER_VALUE_MIN_SIZE.
+    const valor = (text: string, size: number, top: number, bottom: number) => {
+      const opts = { width: cellW - PAD_X * 2, align: 'center' as const };
+      let s = size;
+      doc.font(this.fonts.regular).fontSize(s);
+      while (
+        s > HEADER_VALUE_MIN_SIZE &&
+        doc.heightOfString(text, opts) > bottom - top
+      ) {
+        s -= 0.5;
+        doc.fontSize(s);
+      }
+      doc.fillColor(COLOR.text);
+      const th = Math.min(doc.heightOfString(text, opts), bottom - top);
+      doc.text(text, cellX + PAD_X, top + (bottom - top - th) / 2, {
+        ...opts,
+        height: bottom - top,
+        ellipsis: true,
+      });
+    };
+    if (version) {
+      valor(
+        this.clean(version.resolucionHcu),
+        FONT_SIZE.resolucion,
+        y + d,
+        splitY - d / 2,
+      );
+      valor(
+        `Versión ${this.clean(version.numero)}`,
+        FONT_SIZE.version,
+        splitY + d / 2,
+        y + h - d,
+      );
+    } else {
+      placeholder(
+        'RESOLUCIÓN HCU\nQUE APRUEBA EL MOF',
+        FONT_SIZE.resolucion,
+        y + d,
+        splitY - d / 2,
+      );
+      placeholder('Versión', FONT_SIZE.version, splitY + d / 2, y + h - d);
+    }
 
     return y + h;
   }

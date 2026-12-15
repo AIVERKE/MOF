@@ -200,6 +200,34 @@ El organigrama de MPP también lee, con el mismo header y solo con `GET`:
 
 Sin header o con un token incorrecto todas estas rutas responden `401 UNAUTHORIZED`. El token solo abre las rutas de `/api/v1/integraciones/mpp`, todas de lectura; el resto del API sigue exigiendo JWT. Estas rutas no tienen rate limit, porque la sincronización de cargos de MPP hace una petición por unidad. Debe usarse desde el backend de MPP, nunca desde un navegador. Para rotarlo, cambiar el valor en MOF y en MPP y reiniciar ambos.
 
+## Versionado del MOF
+
+Las tablas vivas (`unidad`, `unidad_funcion`, relaciones, programas...) son el **borrador de trabajo** y se editan como siempre. Una **versión** congela su estado al aprobarla con una resolución HCU:
+
+- `mof_version`: número (`1.0`, `1.1`, `2.0`...), estado (`VIGENTE` / `HISTORICA`), tipo de cambio (`INICIAL` / `MAYOR` / `MENOR`), resolución HCU, fecha, quién aprobó y el resumen de cambios contra la versión anterior. Un índice único parcial impide tener dos versiones `VIGENTE`.
+- `mof_version_snapshot`: el organigrama (misma forma que `GET /api/v1/mof/unidades`) y la ficha de cada unidad (misma forma que `GET /api/v1/mof/unidades/:id`), en jsonb. Sin `vistasCount` ni `descargasCount`: son métricas de uso, no contenido del MOF.
+
+Numeración: la primera versión es la `1.0`. Después es **MAYOR** (`2.0`) si hubo altas, bajas o cambios de padre de unidades, y **MENOR** (`1.1`) si solo cambió el contenido de las fichas. Se puede forzar `MAYOR`; `MENOR` con cambios estructurales responde `VERSION_TIPO_INVALIDO`. Aprobar sin cambios responde `VERSION_SIN_CAMBIOS`.
+
+| Ruta | Rol | Qué hace |
+|------|-----|----------|
+| `GET /api/v1/mof/versiones` | autenticado | Lista de versiones (sin contenido) |
+| `GET /api/v1/mof/versiones/vigente` | autenticado | Versión vigente o `null` |
+| `GET /api/v1/mof/versiones/cambios-pendientes` | ADMIN, OPERADOR | Diff del borrador contra la vigente y número que tocaría |
+| `POST /api/v1/mof/versiones` | ADMIN | Aprueba: `{ resolucionHcu, fechaAprobacion?, observaciones?, tipo? }` |
+| `GET /api/v1/mof/versiones/:id` | autenticado | Detalle con `resumenCambios` |
+| `GET /api/v1/mof/versiones/:id/organigrama` | autenticado | Organigrama congelado |
+| `GET /api/v1/mof/versiones/:id/unidades/:unidadId` | autenticado | Ficha congelada de una unidad |
+| `GET /api/v1/mof/versiones/:id/diff/:otraId` | autenticado | Cambios para pasar de `id` a `otraId` |
+
+El diff informa `altas`, `bajas`, `movimientos` (padre anterior y nuevo) y `modificaciones` (campos de la ficha que cambiaron). Los campos que dependen de otras unidades (hijas, padre, dependientes) no cuentan como modificación: ya aparecen como movimiento de la otra unidad.
+
+Cada aprobación queda en `auditoria_cambio` con `accion='VERSION'` y `tabla_afectada='mof_version'`, en la misma transacción. No se envía a la Gaceta (no lleva `unidad_afectada_id`). `GET /versiones` sigue siendo la auditoría registro a registro, distinta de las versiones del MOF.
+
+El PDF de cada unidad muestra en el encabezado la resolución HCU y el número de la versión vigente; sin versión aprobada quedan los textos de plantilla.
+
+Al aprobar, el snapshot se arma antes de abrir la transacción (son varias consultas por unidad). Una edición que se guarde justo en ese momento puede quedar a medias en él, así que conviene aprobar cuando nadie esté editando.
+
 ## Envelope de respuesta y errores
 
 Éxito y fallo usan el mismo envelope:
@@ -233,6 +261,8 @@ Catálogo fuente: [`src/common/errors.ts`](src/common/errors.ts).
 | `USUARIO_CI_DUPLICADO` | 400 | Ya existe una persona registrada con ese C.I. | Mostrar mensaje / corregir C.I. |
 | `PRIMER_ACCESO_REQUERIDO` | 401 | Debe completar el primer acceso con su correo y C.I. | Ofrecer la pantalla de primer acceso |
 | `PRIMER_ACCESO_INVALIDO` | 401 | Los datos de primer acceso no son válidos | Mostrar mensaje |
+| `VERSION_SIN_CAMBIOS` | 409 | No hay cambios respecto a la versión vigente del MOF | Mostrar mensaje |
+| `VERSION_TIPO_INVALIDO` | 400 | Los cambios alteran la estructura del organigrama: la versión debe ser MAYOR | Mostrar mensaje / elegir MAYOR |
 | `VALIDATION_FAILED` | 400 | Error de validación | Traducir reglas class-validator |
 | `UNAUTHORIZED` | 401 | No autenticado | Logout + redirect a login |
 | `FORBIDDEN` | 403 | Sin permisos para realizar esta acción | Snackbar de permisos |
@@ -264,7 +294,7 @@ backend/
 │       ├── unidades/
 │       ├── cargos/
 │       ├── personas/
-│       └── versiones/
+│       └── versiones/          # auditoría (/versiones) y versiones del MOF (/api/v1/mof/versiones)
 ├── Dockerfile
 ├── .env.example
 └── package.json

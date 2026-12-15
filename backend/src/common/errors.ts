@@ -26,6 +26,8 @@ export const ErrorCodes = {
   USUARIO_CI_DUPLICADO: 'USUARIO_CI_DUPLICADO',
   PRIMER_ACCESO_REQUERIDO: 'PRIMER_ACCESO_REQUERIDO',
   PRIMER_ACCESO_INVALIDO: 'PRIMER_ACCESO_INVALIDO',
+  VERSION_SIN_CAMBIOS: 'VERSION_SIN_CAMBIOS',
+  VERSION_TIPO_INVALIDO: 'VERSION_TIPO_INVALIDO',
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   UNAUTHORIZED: 'UNAUTHORIZED',
   FORBIDDEN: 'FORBIDDEN',
@@ -170,6 +172,17 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     code: ErrorCodes.PRIMER_ACCESO_INVALIDO,
     httpStatus: HttpStatus.UNAUTHORIZED,
     message: 'Los datos de primer acceso no son válidos',
+  },
+  VERSION_SIN_CAMBIOS: {
+    code: ErrorCodes.VERSION_SIN_CAMBIOS,
+    httpStatus: HttpStatus.CONFLICT,
+    message: 'No hay cambios respecto a la versión vigente del MOF',
+  },
+  VERSION_TIPO_INVALIDO: {
+    code: ErrorCodes.VERSION_TIPO_INVALIDO,
+    httpStatus: HttpStatus.BAD_REQUEST,
+    message:
+      'Los cambios alteran la estructura del organigrama: la versión debe ser MAYOR',
   },
   VALIDATION_FAILED: {
     code: ErrorCodes.VALIDATION_FAILED,
