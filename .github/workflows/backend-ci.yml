@@ -26,14 +26,14 @@ jobs:
           node-version: "22"
 
       - name: Instalar dependencias
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Revisar estilo de codigo
         run: npm run lint
         continue-on-error: true
 
       - name: Verificar tipos y sintaxis
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Compilar proyecto (Build)
         run: npm run build
