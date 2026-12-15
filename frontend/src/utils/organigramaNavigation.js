@@ -103,7 +103,7 @@ export function getRootUnits(sourceUnits, modo = "analitico", unidadesById = nul
  *   Si la unidad activa no se encuentra, retrocede al estado inicial de raíces.
  *
  * @param {Array<Object>} sourceUnits - Lista de unidades en el modo actual
- * @param {string|number|null} activeNodeId - ID del nodo activo seleccionado
+ * @param {string|number|null} [activeNodeId=null] - ID del nodo activo seleccionado
  * @param {boolean} [fullTree=false] - Si es true, retorna el árbol completo
  * @param {string} [modo="analitico"] - "estricto" o "analitico"
  * @param {Map<string, Object>} [unidadesById] - Mapa opcional de unidades
@@ -128,9 +128,7 @@ export function getVisibleUnits(
   sourceUnits.forEach((u) => byId.set(String(u.id), u));
 
   const strActiveId =
-    activeNodeId !== null && activeNodeId !== undefined
-      ? String(activeNodeId).trim()
-      : null;
+    activeNodeId === null ? null : String(activeNodeId).trim();
 
   if (strActiveId && byId.has(strActiveId)) {
     const activeNode = byId.get(strActiveId);
