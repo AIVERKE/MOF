@@ -57,3 +57,44 @@ describe("rules.codigo", () => {
     expect(rules.codigo(codigo)).toBe(true);
   });
 });
+
+describe("rules.email (MOF-SONAR-014)", () => {
+  it.each([null, undefined, ""])("requiere valor cuando está vacío (%p)", (val) => {
+    expect(rules.email(val)).toBe("Este campo es requerido");
+  });
+
+  it.each([
+    "admin@admin.com",
+    "usuario.prueba@fcpn.edu.bo",
+    "nombre+tag@sub.dominio.org",
+    "a@b.co",
+  ])("acepta correos válidos (%p)", (email) => {
+    expect(rules.email(email)).toBe(true);
+  });
+
+  it.each([
+    "   ",
+    "sin-arroba.com",
+    "@dominio.com",
+    "usuario@",
+    "usuario@dominio",
+    "usuario@.dominio.com",
+    "usuario@dominio.com.",
+    "usuario@dom..inio.com",
+    "a@b@c.com",
+    "con espacio@dominio.com",
+    `${"a".repeat(250)}@b.com`,
+  ])("rechaza correos inválidos (%p)", (email) => {
+    expect(rules.email(email)).toBe("Ingrese un email válido");
+  });
+
+  it("evalúa cadenas patológicas largas en tiempo lineal sin ReDoS", () => {
+    const adversarial = `a@${".".repeat(100000)} `;
+    const start = performance.now();
+    const res = rules.email(adversarial);
+    const elapsedMs = performance.now() - start;
+
+    expect(res).toBe("Ingrese un email válido");
+    expect(elapsedMs).toBeLessThan(50);
+  });
+});

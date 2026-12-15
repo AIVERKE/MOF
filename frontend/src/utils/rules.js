@@ -4,6 +4,30 @@ import { formatDateToString } from './mofHelpers';
 export const FEC_CREACION_MIN = '1500-01-01';
 export const fecCreacionMax = (today = new Date()) => `${today.getFullYear()}-12-31`;
 
+/** Longitud máxima estándar de un correo electrónico (RFC 5321). */
+const EMAIL_MAX_LENGTH = 254;
+
+/**
+ * Valida un correo electrónico en tiempo lineal O(n) sin riesgo de ReDoS.
+ * @param {string} raw
+ * @returns {boolean}
+ */
+function isValidEmail(raw) {
+  if (raw.length === 0 || raw.length > EMAIL_MAX_LENGTH) return false;
+  if (/\s/.test(raw)) return false;
+
+  const atIndex = raw.indexOf('@');
+  if (atIndex <= 0 || atIndex !== raw.lastIndexOf('@')) return false;
+
+  const domain = raw.slice(atIndex + 1);
+  const firstDot = domain.indexOf('.');
+  const lastDot = domain.lastIndexOf('.');
+  if (firstDot <= 0 || lastDot >= domain.length - 1) return false;
+  if (domain.includes('..')) return false;
+
+  return true;
+}
+
 export const rules = {
   required: value => !!value || 'Este campo es requerido',
 
@@ -12,8 +36,7 @@ export const rules = {
 
   email: value => {
     if (!value) return 'Este campo es requerido';
-    const pattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return pattern.test(value) || 'Ingrese un email válido';
+    return isValidEmail(String(value)) || 'Ingrese un email válido';
   },
 
   codigo: value => {
