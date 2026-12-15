@@ -2432,25 +2432,31 @@ const updateGraph = () => {
   const flowEdges = finalNodes
     .filter((n) => n.parentId && nodeIds.has(String(n.parentId)))
     .map((n) => {
-      let targetH = "target-top";
+      const sourceNodeId = String(n.parentId);
+      const targetNodeId = String(n.id);
+      let targetH = `target-top-${targetNodeId}`;
       if (n.data && n.data.isStaff) {
-        targetH = n.data.staffSide === "right" ? "target-left" : "target-right";
+        targetH =
+          n.data.staffSide === "right"
+            ? `target-left-${targetNodeId}`
+            : `target-right-${targetNodeId}`;
       }
 
       const isClusterEdge =
         cluster.activeId &&
-        cluster.clusterIdsSet.has(String(n.parentId)) &&
-        cluster.clusterIdsSet.has(String(n.id));
+        cluster.clusterIdsSet.has(sourceNodeId) &&
+        cluster.clusterIdsSet.has(targetNodeId);
       const isFadedEdge =
         modoExploracion.value === "enfoque" &&
         Boolean(cluster.activeId) &&
         !isClusterEdge;
 
       return {
-        id: `e${n.parentId}-${n.id}`,
-        source: String(n.parentId),
-        target: String(n.id),
+        id: `e${sourceNodeId}-${targetNodeId}`,
+        source: sourceNodeId,
+        target: targetNodeId,
         type: "smoothstep", // Líneas rectas ortogonales limpias tipo mapa conceptual
+        sourceHandle: `source-bottom-${sourceNodeId}`,
         targetHandle: targetH,
         data: {
           borderRadius: 0,
@@ -3495,18 +3501,18 @@ function resetFilters() {
               :marker-end="edgeProps.markerEnd"
             />
           </template>
-          <template #node-invisible="{ data }">
+          <template #node-invisible="{ data, id }">
             <div class="node-bridge-container">
               <div class="bridge-line" :class="{ dashed: data.isStaff }"></div>
             </div>
             <Handle
-              id="target-top"
+              :id="`invisible-target-top-${id}`"
               type="target"
               position="top"
               style="opacity: 0"
             />
             <Handle
-              id="source-bottom"
+              :id="`invisible-source-bottom-${id}`"
               type="source"
               position="bottom"
               style="opacity: 0"
@@ -3793,18 +3799,18 @@ function resetFilters() {
               </div>
               <Handle
                 v-if="data.isStaff && data.staffSide === 'right'"
-                id="target-left"
+                :id="`target-left-${id}`"
                 type="target"
                 position="left"
               />
               <Handle
                 v-else-if="data.isStaff && data.staffSide === 'left'"
-                id="target-right"
+                :id="`target-right-${id}`"
                 type="target"
                 position="right"
               />
-              <Handle v-else id="target-top" type="target" position="top" />
-              <Handle id="source-bottom" type="source" position="bottom" />
+              <Handle v-else :id="`target-top-${id}`" type="target" position="top" />
+              <Handle :id="`source-bottom-${id}`" type="source" position="bottom" />
             </div>
           </template>
           <Background pattern-color="#e0e0e0" :gap="20" /><Controls />
@@ -4293,12 +4299,10 @@ function resetFilters() {
 :deep(.vue-flow__handle) {
   width: 10px;
   height: 10px;
-  background-color: #000000 !important;
-  border: 2px solid #ffffff !important;
-}
-.v-theme--dark :deep(.vue-flow__handle) {
-  background-color: #e2e8f0 !important;
-  border: 2px solid #000000 !important;
+  background-color: transparent !important;
+  border: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 :deep(.vue-flow__handle.vue-flow__handle-top) {
   left: 50% !important;
