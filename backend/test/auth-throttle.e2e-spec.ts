@@ -27,6 +27,9 @@ describe('Auth rate limit (e2e)', () => {
   const viaApache = (clientIp: string, spoofed?: string) =>
     spoofed ? `${spoofed}, ${clientIp}` : clientIp;
 
+  // Client-forged X-Forwarded-For entries (RFC 5737 TEST-NET-3 documentation range).
+  const forgedIp = (n: number) => `203.0.113.${n}`;
+
   const server = () => app.getHttpServer() as App;
 
   const post = (path: string, xff: string | undefined, body: object) => {
@@ -164,13 +167,13 @@ describe('Auth rate limit (e2e)', () => {
     for (let i = 0; i < 10; i++) {
       await post(
         '/auth/login',
-        viaApache(clientIp, `10.0.0.${i}`),
+        viaApache(clientIp, forgedIp(i)),
         badLogin,
       ).expect(401);
     }
     await post(
       '/auth/login',
-      viaApache(clientIp, '10.0.0.99'),
+      viaApache(clientIp, forgedIp(99)),
       badLogin,
     ).expect(429);
   });
